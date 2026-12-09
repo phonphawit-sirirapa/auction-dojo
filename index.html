@@ -668,6 +668,37 @@ function ichiSVG(k,o={}){const D=ichiData();if(!D)return'<p class="tip">ตั�
 function ichiFind(pred,skip=0){const D=ichiData();if(!D)return null;let seen=0;for(let k=D.H.length-1;k>=110;k--){const r=ichiRead(k);if(r&&pred(r,k)){if(seen++>=skip)return k;k-=40}}return null}
 function ichiWhy(r){return`ราคา${r.pos>0?'อยู่เหนือ':r.pos<0?'อยู่ใต้':'อยู่ใน'}เมฆ · Tenkan ${r.tk>0?'อยู่เหนือ':r.tk<0?'อยู่ใต้':'เท่ากับ'} Kijun · เมฆข้างหน้าเป็นสี${r.fut>0?'เขียว':r.fut<0?'แดง':'กลาง'} · Chikou (ราคาปิดตอนนี้ ${f1(r.c)}) ${r.chk>0?'สูงกว่า':'ต่ำกว่า'}ราคาเมื่อ 26 ชั่วโมงก่อน (${f1(r.c26)})`}
 
+/* ============ AVWAP pinch level ============ */
+// The coach's pinch rule on real 15m gold, scanned bar by bar with no lookahead (long side; short is the mirror):
+// anchor A = the day's low so far, price has since moved >= 1.5U away and A is >= 3 bars back; H = the highest high after A,
+// price has pulled back >= 0.8U from H and H is >= 3 bars back; the last 2 bars closed between AVWAP(A) below and AVWAP(H) above.
+// Breakout = a bar closes above AVWAP(H) AND above the high of the 3 bars before it. Only 03:00–13:30 New York, as the coach.
+let PINCHPOOL=null;
+function pinchAv(S,a,j){let pv=0,v=0;for(let q=a;q<=j;q++){const x=S.bars[q];pv+=(x.h+x.l+x.c)/3*x.v;v+=x.v}return pv/v}
+function pinchScan(S){if(!S.etMin||S.etMin[0]==null)return[];const u=S.U,ev=[],done={};
+  for(let i=3;i<S.nb-1;i++){if(!(S.etMin[i]>=180&&S.etMin[i]<=810))continue;const b=S.bars[i];
+    for(const sd of[1,-1]){if(done[sd])continue;let a=0;for(let q=1;q<i;q++)if(sd>0?S.bars[q].l<S.bars[a].l:S.bars[q].h>S.bars[a].h)a=q;
+      let away=-1e9;for(let q=a+1;q<i;q++)away=Math.max(away,sd>0?S.bars[q].h-S.bars[a].l:S.bars[a].h-S.bars[q].l);if(away<1.5*u||a>=i-3)continue;
+      let h=a+1;for(let q=a+1;q<i;q++)if(sd>0?S.bars[q].h>S.bars[h].h:S.bars[q].l<S.bars[h].l)h=q;
+      let pull=-1e9;for(let q=h+1;q<i;q++)pull=Math.max(pull,sd>0?S.bars[h].h-S.bars[q].l:S.bars[q].h-S.bars[h].l);if(h>=i-2||pull<.8*u)continue;
+      const in2=[i-2,i-1].every(q=>{const c=S.bars[q].c;return(c-pinchAv(S,a,q))*sd>0&&(pinchAv(S,h,q)-c)*sd>0});if(!in2)continue;
+      const AVh=pinchAv(S,h,i),AVa=pinchAv(S,a,i);let rh=sd>0?-1e9:1e9;for(let q=i-3;q<i;q++)rh=sd>0?Math.max(rh,S.bars[q].h):Math.min(rh,S.bars[q].l);
+      const overAv=(b.c-AVh)*sd>0,overHH=(b.c-rh)*sd>0;
+      if(overAv&&overHH){let lo=sd>0?1e9:-1e9;for(let q=h+1;q<=i;q++)lo=sd>0?Math.min(lo,S.bars[q].l):Math.max(lo,S.bars[q].h);
+        const stop=r1(lo-sd*.1*u),e=b.c,tgt=r1(e+2*(e-stop));if((e-stop)*sd<=0)continue;let x=S.nb-1,why='ปิดสิ้นวัน',xp=S.bars[S.nb-1].c;
+        for(let q=i+1;q<S.nb;q++){const z=S.bars[q];if(sd>0?z.l<=stop:z.h>=stop){x=q;xp=stop;why='โดน stop';break}if(sd>0?z.h>=tgt:z.l<=tgt){x=q;xp=tgt;why='ถึงเป้า 2R';break}}
+        ev.push({type:'entry',i,sd,a,h,AVa,AVh,rh,stop,tgt,e,x,why,R:(xp-e)*sd/((e-stop)*sd)});done[sd]=1}
+      else ev.push({type:'wait',why:overAv?'nohh':overHH?'noav':'inside',i,sd,a,h,AVa,AVh,rh})}}
+  return ev}
+function pinchPool(){if(PINCHPOOL)return PINCHPOOL;const P={entry:[],wait:[]};if(!HAS_REAL)return PINCHPOOL=P;const keepA=A;
+  try{for(let k=1;k<REAL.sessions.length;k++){const S=realSession(k);A={S};for(const v of pinchScan(S))P[v.type].push({k,v})}}finally{A=keepA}
+  return PINCHPOOL=P}
+const PCOL={a:'#7ee0c3',h:'#ffb86b'};
+const pinchAvs=(v,S)=>[{i0:v.a,label:`AVWAP จาก ${v.sd>0?'low':'high'} ของวัน`,col:PCOL.a},{i0:v.h,label:`AVWAP จาก swing ${v.sd>0?'high':'low'}`,col:PCOL.h}];
+const PINCH_SHOW={vwap:false,bands:false,vp:false,va:false,tpo:false,prior:false,ib:false};
+function pinchDemo(kind,skip=0){const P=pinchPool(),L=(kind==='entry'?P.entry:P.wait.filter(x=>x.v.why===kind)).slice().sort((x,y)=>y.k-x.k);const it=L[Math.min(skip,L.length-1)];if(!it)return null;
+  const S=realSession(it.k);return{S,n:kind==='entry'&&skip<0?S.nb:it.v.i+1,v:it.v}}
+const pinchWhy=(w,sd)=>{const up=sd>0;return w==='nohh'?`แท่งนี้ปิด${up?'เหนือ':'ใต้'} AVWAP เส้น${up?'บน':'ล่าง'}แล้ว แต่ยังไม่ปิด${up?'เหนือ high':'ใต้ low'} ของ 3 แท่งก่อนหน้า ยังไม่ครบ 2 เงื่อนไข`:w==='noav'?`แท่งนี้ปิด${up?'เหนือ high':'ใต้ low'} ของ 3 แท่งก่อนหน้าแล้ว แต่ยังปิดอยู่${up?'ใต้':'เหนือ'} AVWAP เส้น${up?'บน':'ล่าง'} ยังไม่หลุดออกจากการบีบ`:'ราคายังปิดอยู่ระหว่าง AVWAP ทั้งสองเส้น การบีบยังไม่จบ'};
 const CH=[
 {id:'amt',title:'ตลาดคือการประมูล',en:'Auction Market Theory',blurb:'ทำไมราคาถึงขยับ และ “value” คืออะไร',
  lessons:[
@@ -1076,6 +1107,68 @@ session VWAP ก็คือ AVWAP ที่ anchor ไว้ตอนเปิ�
   if(HAS_REAL){let got=null;const ks=shuffle(Array.from({length:REAL.sessions.length-1},(_,i)=>i+1));for(const k of ks){const S=realSession(k);if(!S.sess)continue;const T=coachRun(S,COACH_GC).find(t=>t.tag==='nyMagnet');if(T){got={S,T};break}}
    if(got){const{S,T}=got,up=T.side>0;qs.push(mcq(`ทองจริง (ซ่อนวันที่): ช่วงเอเชียราคาอยู่ห่าง AVWAP นิวยอร์กเมื่อวาน (เส้นประเหลือง yN-VWAP) แล้วปิดทะลุ IB เอเชีย${up?'ขึ้น':'ลง'}ไปทางเส้นนั้น แผนไหนตรงกับกติกาเอเชียของโค้ช?`,[`${up?'Long':'Short'} ไปหา AVWAP นิวยอร์กเมื่อวาน stop ${up?'ใต้':'เหนือ'}ขอบ IB เอเชียเข้าไปข้างใน`,`${up?'Short':'Long'} สวนกลับเข้า IB`,'รอนิวยอร์กเปิดก่อนเสมอ','ซื้อขายที่แถบ ±2SD เท่านั้น'],0,`AVWAP ของช่วงที่สภาพคล่องหนาที่สุดเมื่อวานมักถูกราคาช่วงเอเชียกลับมาหา ผลของไม้นี้: ${T.why2} ${fsgn(+T.R.toFixed(2))}R`,{sess:S,n:T.i+1,show:{...hide,sessYAV:true},reveal:true,revealN:Math.min(S.nb,T.exitI+2)}))}}
   return qs}},
+{id:'pinch',after:'avwap',title:'AVWAP Pinch',en:'Two anchors · squeeze · breakout',blurb:'setup เดียวของโค้ชที่เป็นบวกทุกช่วงเวลาที่ทดสอบ ฝึกหาจุด anchor ดูการบีบ และเข้าเมื่อ breakout ครบ 2 เงื่อนไข บนทองจริง',
+ lessons:[
+  {h:'Pinch คืออะไร',b:`<p><b>AVWAP pinch</b> คือจังหวะที่ราคาถูกบีบอยู่ระหว่าง AVWAP สองเส้น (ตัวอย่างฝั่งขาขึ้น):</p>
+<ul><li><b>เส้นล่าง (เขียว):</b> AVWAP ที่ anchor ไว้ที่ <b>low ของวัน</b> คือต้นทุนเฉลี่ยของคนที่ซื้อตั้งแต่จุดต่ำสุด คนกลุ่มนี้กำไรอยู่</li>
+<li><b>เส้นบน (ส้ม):</b> AVWAP ที่ anchor ไว้ที่ <b>swing high หลังจากนั้น</b> คือต้นทุนของคนที่ไล่ซื้อตอนยอด คนกลุ่มนี้ขาดทุนอยู่</li></ul>
+<p>ตอนที่ราคาอยู่ระหว่างสองเส้น ตลาดกำลังตัดสินว่าฝั่งไหนจะชนะ เมื่อราคาปิดทะลุเส้นบนได้ คนที่ติดอยู่บนยอดเริ่มกลับมาเท่าทุน แรงขายเพื่อหนีหมดไป และผู้ซื้อกลุ่มแรกกลับมาคุมตลาด</p>
+<p class="tip">ฝั่งขาลงใช้กลับด้าน: เส้นบน anchor ที่ high ของวัน เส้นล่าง anchor ที่ swing low หลังจากนั้น</p>`,
+   demo:{make:()=>{const m=pinchDemo('entry');return m&&{S:m.S,n:m.v.i+1,v:m.v}},show:PINCH_SHOW,wide:true,zoom:56,avwaps:(S,P,m)=>pinchAvs(m.v),capFn:(S,P,m)=>`ทองจริง ${S.date} กราฟ 15 นาที: ราคาบีบอยู่ระหว่างเส้นเขียวกับเส้นส้ม แล้วแท่งสุดท้ายปิดทะลุออก`}},
+  {h:'หาจุด anchor ทั้งสอง',b:`<p>ไม่ใช่ทุกครั้งที่ราคาอยู่ระหว่างสองเส้นจะนับเป็น pinch โค้ชใช้เงื่อนไขที่วัดได้ (ขาขึ้น):</p>
+<ol><li><b>low ของวันต้องมีความหมาย:</b> หลังทำ low ราคาต้องวิ่งออกมาอย่างน้อย <b>1.5 เท่า</b>ของช่วงแกว่งปกติรายชั่วโมง และ low นั้นต้องเกิดก่อนแท่งปัจจุบันอย่างน้อย 3 แท่ง</li>
+<li><b>swing high:</b> คือ high สูงสุดหลังจาก low นั้น จากนั้นราคาต้องย่อลงมาอย่างน้อย <b>0.8 เท่า</b>ของช่วงแกว่งปกติ</li>
+<li><b>การบีบ:</b> <b>2 แท่งล่าสุดต้องปิด</b>อยู่ระหว่างเส้นเขียว (ล่าง) กับเส้นส้ม (บน) ไส้แท่งแตะเส้นไม่นับ</li></ol>
+<p class="tip">ช่วงแกว่งปกติรายชั่วโมงคือค่ากลางของความกว้าง high–low รายชั่วโมงของวันก่อนหน้า ในทองช่วงนี้ประมาณ 8–15 ดอลลาร์</p>`,
+   demo:{make:()=>{const m=pinchDemo('inside');return m&&{S:m.S,n:m.v.i+1,v:m.v}},show:PINCH_SHOW,wide:true,zoom:56,avwaps:(S,P,m)=>pinchAvs(m.v),capFn:(S,P,m)=>`ทองจริง ${S.date}: เงื่อนไขครบ ราคากำลังบีบอยู่ระหว่างสองเส้น แต่ยังไม่ breakout`}},
+  {h:'ตัวยืนยัน breakout: ต้องครบ 2 ข้อในแท่งเดียว',b:`<p>แท่ง breakout ต้องผ่าน <b>ทั้งสองข้อ</b> (ขาขึ้น):</p>
+<div class="key wrap">1. ราคาปิด > AVWAP เส้นบน (ส้ม)
+2. ราคาปิด > high สูงสุดของ 3 แท่งก่อนหน้า (higher high)
+ครบทั้งสองข้อ → เข้าที่ราคาปิดของแท่งนั้นทันที</div>
+<ul><li><b>ปิดเหนือเส้นส้มแต่ยังไม่ทำ higher high:</b> ยังไม่เข้า ราคาอาจแค่แตะเส้นแล้วกลับเข้ากรอบ</li>
+<li><b>ทำ higher high แต่ยังปิดใต้เส้นส้ม:</b> ยังไม่เข้า ราคายังไม่หลุดจากการบีบ</li>
+<li><b>อย่ารอแท่งยืนยันเพิ่ม:</b> การทดสอบหลายรอบในเกมนี้พบว่า การรอแท่งเขียวเพิ่มหรือใส่ตัวกรองซ้อน ทำให้ตกรถและตัดไม้ที่วิ่งไกลที่สุดทิ้ง</li></ul>`,
+   demo:{make:()=>{const m=pinchDemo('nohh');return m&&{S:m.S,n:m.v.i+1,v:m.v}},show:PINCH_SHOW,wide:true,zoom:56,avwaps:(S,P,m)=>pinchAvs(m.v),capFn:(S,P,m)=>`ทองจริง ${S.date}: แท่งสุดท้ายปิด${m.v.sd>0?'เหนือ':'ใต้'}เส้นส้มแล้ว แต่ยังไม่ทำ ${m.v.sd>0?'higher high':'lower low'} (ต้องผ่าน ${f1(m.v.rh)}) ยังไม่ครบ 2 ข้อ`}},
+  {h:'Stop เป้า และช่วงเวลา',b:`<ul><li><b>Stop:</b> ใต้ low ต่ำสุดตั้งแต่ swing high จนถึงแท่ง breakout ลงไปอีก 0.1 เท่าของช่วงแกว่งปกติ ถ้าหลุดจุดนี้ แปลว่าการบีบจบด้วยการลงไม่ใช่ขึ้น</li>
+<li><b>เป้า:</b> 2R (ระยะ 2 เท่าของจุดเข้าถึง stop) ถ้าไม่ถึงเป้าหรือ stop ให้ปิดตอนจบวัน</li>
+<li><b>ช่วงเวลา:</b> โค้ชเทรด pinch เฉพาะ <b>03:00–13:30 เวลานิวยอร์ก</b> คือตั้งแต่ลอนดอนเปิดถึงครึ่งแรกของนิวยอร์ก (ประมาณ 15:00–01:30 เวลาไทยช่วงฤดูหนาว) ช่วงนี้ volume มากพอให้ AVWAP มีความหมาย</li>
+<li><b>วันละครั้งต่อฝั่ง:</b> pinch ขาขึ้นและขาลงเกิดได้อย่างละไม่เกิน 1 ครั้งต่อวัน</li></ul>`,
+   demo:{make:()=>{const m=pinchDemo('entry',1);return m&&{S:m.S,n:Math.min(m.S.nb,m.v.x+2),v:m.v}},show:PINCH_SHOW,wide:true,zoom:64,avwaps:(S,P,m)=>pinchAvs(m.v),lines:(S,P,m)=>[{p:m.v.e,col:C.fg,label:'เข้า',dash:[2,3]},{p:m.v.stop,col:C.sell,label:'STOP'},{p:m.v.tgt,col:C.buy,label:'2R'}],
+     capFn:(S,P,m)=>`ทองจริง ${S.date}: เข้า ${m.v.sd>0?'Long':'Short'} ${f1(m.v.e)} · stop ${f1(m.v.stop)} · เป้า ${f1(m.v.tgt)} → ${m.v.why} (${fr(m.v.R)}R)`}},
+  {h:'ผลทดสอบกับทองจริง',b:`<p>pinch เป็น setup เดียวของโค้ชที่ <b>เป็นบวกทุกช่วงเวลา</b> รวมถึงช่วง ส.ค. 2025 – ก.พ. 2026 ที่ไม่เคยใช้ปรับกฎ และเป็นช่วงที่โค้ชโดยรวมขาดทุน</p>
+<div class="key wrap">ช่วงข้อมูล                 ไม้    R รวม    ชนะ
+30m ส.ค. 2025–ก.พ. 2026     27    +8.0R    52%
+30m ก.พ.–ก.ค. 2026          31    +5.8R    48%
+30m ส.ค.–ธ.ค. 2026          26    +9.2R    54%
+15m เม.ย.–ธ.ค. 2026        103   +30.4R    50%</div>
+<p>เราทดสอบตัวยืนยันเพิ่ม 2 แบบ ไม่ผ่านทั้งคู่:</p>
+<ul><li><b>volume แท่ง breakout ≥ 1.5 เท่า:</b> แย่ลงทุกช่วง breakout ที่ volume พุ่งมักเป็นแรงสุดท้ายก่อนกลับตัว</li>
+<li><b>ปิดเลย VAH/VAL เมื่อวานด้วย:</b> ดีขึ้น 2 ช่วง แย่ลง 2 ช่วง ไม่สม่ำเสมอ</li></ul>
+<p class="tip">ผล backtest ยังไม่ได้หักต้นทุนจริงของโบรกเกอร์ และ edge เฉลี่ยราว +0.3R ต่อไม้ ต้องเทรดหลายสิบไม้ถึงจะเห็นผล รันซ้ำได้ด้วย tools/pinch-confirm-test.js</p>`},
+  {h:'Checklist ก่อนกด',b:`<ol><li>อยู่ในช่วง 03:00–13:30 นิวยอร์ก</li>
+<li>หา low ของวัน (ขาขึ้น) ราคาวิ่งออกมาแล้วอย่างน้อย 1.5 เท่าของช่วงแกว่งปกติ → anchor AVWAP เส้นที่ 1</li>
+<li>หา swing high หลังจากนั้น ราคาย่อแล้วอย่างน้อย 0.8 เท่า → anchor AVWAP เส้นที่ 2</li>
+<li>2 แท่งล่าสุดปิดระหว่างสองเส้น</li>
+<li>แท่ง breakout ปิดเหนือเส้นบน <b>และ</b> เหนือ high ของ 3 แท่งก่อนหน้า → เข้าที่ราคาปิด</li>
+<li>stop ใต้ low ตั้งแต่ swing high · เป้า 2R · ไม่ถึงให้ปิดสิ้นวัน</li>
+<li>เสี่ยง 0.5–1% ต่อไม้ เทรดทุกสัญญาณ ไม่เลือกไม้</li></ol>`},
+ ],
+ drill:s=>{const R=mulberry32(s),qs=[],P=pinchPool(),pk=a=>a[Math.floor(R()*a.length)],O=['Long ที่ราคาปิดแท่งนี้','Short ที่ราคาปิดแท่งนี้','ยังไม่เข้า รอ'];
+  const chartQ=(it,lab)=>{const v=it.v,S=realSession(it.k),ent=v.type==='entry';
+    const ex=ent?`ครบ 2 ข้อ: ปิด ${f1(S.bars[v.i].c)} ${v.sd>0?'เหนือ':'ใต้'} AVWAP เส้น${v.sd>0?'บน':'ล่าง'} (${f1(v.AVh)}) และ${v.sd>0?'เหนือ high':'ใต้ low'} ของ 3 แท่งก่อนหน้า (${f1(v.rh)}) → ${v.sd>0?'Long':'Short'} stop ${f1(v.stop)} เป้า ${f1(v.tgt)}`:pinchWhy(v.why,v.sd);
+    return mcq(`ทองจริง 15 นาที (ซ่อนวันที่) · ${lab} · แท่งสุดท้ายเพิ่งปิด ตามกฎ pinch ควรทำอะไร?`,O,ent?(v.sd>0?0:1):2,ex,
+      {sess:S,n:v.i+1,show:PINCH_SHOW,avwaps:pinchAvs(v),wide:true,zoom:48,reveal:true,revealN:Math.min(S.nb,(ent?v.x:v.i+12)+2),rex:ent?`ไม้นี้จบด้วย${v.why} ${fr(v.R)}R`:'กราฟเปิดต่อ 3 ชั่วโมงให้ดูว่าหลังจากนั้นราคาไปทางไหน'})};
+  if(P.entry.length){const L=P.entry.filter(x=>x.v.sd>0),Sh=P.entry.filter(x=>x.v.sd<0);for(const src of[L,Sh,P.entry])if(src.length)qs.push(chartQ(pk(src),'มีสัญญาณ pinch ให้ดู'));
+    for(const w of['nohh','noav','inside']){const W=P.wait.filter(x=>x.v.why===w);if(W.length)qs.push(chartQ(pk(W),'ราคาอยู่ในการบีบ'))}
+    {const it=pk(P.entry),v=it.v,S=realSession(it.k),b=S.bars[v.i];
+     qs.push(mcq(`เข้า ${v.sd>0?'Long':'Short'} ที่ ${f1(v.e)} หลัง pinch breakout stop ตามกฎควรอยู่ที่เท่าไร?`,[`${f1(v.stop)} (${v.sd>0?'ใต้ low':'เหนือ high'}ตั้งแต่ swing ${v.sd>0?'high':'low'})`,`${f1(v.sd>0?b.l-.1*S.U:b.h+.1*S.U)} (${v.sd>0?'ใต้ low':'เหนือ high'}ของแท่ง breakout)`,`${f1(v.AVa)} (ที่ AVWAP จาก ${v.sd>0?'low':'high'} ของวัน)`],0,
+       'stop ต้องอยู่หลังจุดที่การบีบล้มเหลว คือ low (หรือ high) ของช่วงย่อทั้งหมดตั้งแต่ swing ไม่ใช่แค่แท่ง breakout ซึ่งแคบเกินไปและโดนกวาดง่าย',{sess:S,n:v.i+1,show:PINCH_SHOW,avwaps:pinchAvs(v),wide:true,zoom:48}))}}
+  qs.push(mcq('pinch ขาขึ้น AVWAP เส้นบนต้อง anchor ที่ไหน?',['swing high ที่เกิดหลัง low ของวัน','แท่งเปิด session','low ของวัน','แท่งที่ volume สูงสุดของวัน'],0,'เส้นบนคือต้นทุนของคนที่ไล่ซื้อตอนยอดหลังจาก low ของวัน เมื่อราคาปิดทะลุเส้นนี้ คนกลุ่มนี้กลับมาเท่าทุน แรงขายเพื่อหนีหมดไป'));
+  qs.push(mcq('แท่งนี้ปิดเหนือ AVWAP เส้นบนแล้ว แต่ยังต่ำกว่า high ของ 3 แท่งก่อนหน้า ควรทำอะไร?',['ยังไม่เข้า รอให้ครบทั้ง 2 ข้อ','Long ทันทีเพราะทะลุเส้นแล้ว','Short เพราะทำ high ไม่ได้','รอแท่งเขียวอีก 2 แท่ง'],0,'ต้องครบทั้งปิดเหนือเส้นบนและทำ higher high ในแท่งเดียวกัน แต่เมื่อครบแล้วให้เข้าทันที ไม่ต้องรอแท่งเพิ่ม'));
+  qs.push(mcq('ทดสอบกับทองจริงแล้ว การเพิ่มเงื่อนไข "volume แท่ง breakout ≥ 1.5 เท่า" ให้ผลอย่างไร?',['แย่ลงทุกช่วงเวลา ไม่ควรใช้','ดีขึ้นทุกช่วง ควรใช้เสมอ','ไม่ต่างกันเลย','ทำให้ได้ไม้มากขึ้น'],0,'ไม้ที่ volume พุ่งตอน breakout ได้ R เฉลี่ยต่ำกว่าไม้ทั้งหมดในทั้ง 4 ช่วงที่ทดสอบ breakout ที่ volume พุ่งมักเป็นแรงสุดท้ายก่อนกลับตัว'));
+  qs.push(mcq('โค้ชเทรด pinch ในช่วงเวลาไหน?',['03:00–13:30 เวลานิวยอร์ก (ลอนดอนถึงครึ่งแรกของนิวยอร์ก)','ตลอด 23 ชั่วโมง','เฉพาะช่วงเอเชีย','เฉพาะหลังตลาดนิวยอร์กปิด'],0,'ช่วงที่ volume มากพอให้ AVWAP มีความหมาย และเป็นช่วงที่ทดสอบผลมาแล้ว'));
+  qs.push(mcq('ก่อนนับว่าเป็น pinch ขาขึ้น ต้องเห็นอะไรก่อน?',['ราคาวิ่งออกจาก low ≥ 1.5 เท่าของช่วงแกว่งปกติ ย่อจาก swing high ≥ 0.8 เท่า และ 2 แท่งล่าสุดปิดระหว่างสองเส้น','แค่ราคาอยู่ใกล้ AVWAP เส้นไหนก็ได้','ราคาทำ high ใหม่ของวัน','Stoch ตัดขึ้นจาก oversold'],0,'เงื่อนไขทั้งหมดวัดได้ ทำให้ทุกคนหาจุด anchor ได้ตรงกัน และเป็นกฎที่ทดสอบผลมาแล้ว'));
+  return qs}},
 {id:'ichi',after:'adv',title:'Ichimoku 1H Bias',en:'Tenkan · Kijun · Kumo · Chikou',blurb:'อ่านทิศและ bias ของทองบนกราฟ 1 ชั่วโมง ใช้เป็นแผนที่บริบทก่อนลงไปหาจุดเข้าบนกราฟเล็ก พร้อมผลทดสอบกับทองจริง',
  lessons:[
   {h:'Ichimoku คืออะไร ทำไมใช้ 1H',b:`<p><b>Ichimoku Kinko Hyo</b> คือชุดเส้น 5 เส้นที่บอกได้ในภาพเดียวว่าแนวโน้มไปทางไหน แรงแค่ไหน และแนวรับแนวต้านอยู่ตรงไหน ทุกเส้นคำนวณจาก <b>จุดกึ่งกลางของ high กับ low</b> ในช่วงเวลาหนึ่ง ไม่ใช่ค่าเฉลี่ยราคาปิดแบบ EMA</p>
@@ -1314,7 +1407,7 @@ function renderChapter(){
     if(d.html){box.innerHTML=d.html()||'<p class="tip">ตัวอย่างนี้ต้องใช้ข้อมูลทองจริง</p>'}
     else{const m=d.make?d.make():null;const S=d.make?(m&&m.S):makeSession(d.kind,d.seed,{d:d.d});
       if(!S)box.innerHTML='<p class="tip">ตัวอย่างนี้ต้องใช้ข้อมูลทองจริง</p>';
-      else{const n=m?m.n:(d.n||NB),P=prof(S,n);new Chart(box,{sess:S,n,show:d.show,toggles:d.toggles||false,marks:d.marks?d.marks(S,P,m):[],zones:d.zones?d.zones(S,P,m):[],avwaps:d.avwaps?d.avwaps(S,P,m):[]});if(d.capFn)capEl.innerHTML=d.capFn(S,P,m)}}}
+      else{const n=m?m.n:(d.n||NB),P=prof(S,n);new Chart(box,{sess:S,n,show:d.show,toggles:d.toggles||false,wide:!!d.wide,zoomable:!!d.zoom,zoom:d.zoom||null,lines:d.lines?d.lines(S,P,m):[],marks:d.marks?d.marks(S,P,m):[],zones:d.zones?d.zones(S,P,m):[],avwaps:d.avwaps?d.avwaps(S,P,m):[]});if(d.capFn)capEl.innerHTML=d.capFn(S,P,m)}}}
   $('#lp').onclick=()=>{cur.li--;renderChapter()};
   $('#ln').onclick=()=>{if(last){if(!st.read){st.read=true;save();addXP(10,'อ่านบทเรียนครบ')}cur.tab='drill';renderChapter()}else{cur.li++;renderChapter()}};
 }
@@ -1327,7 +1420,7 @@ function renderDrill(){
     ${q.sess?'<div id="qc"></div>':''}<div id="qa"></div><div id="qf" class="feedback" hidden></div><div class="qnav"><button class="btn primary" id="qn" hidden>${D.i===D.qs.length-1?'ดูผล':'ข้อต่อไป →'}</button></div></article></section>`;
   $('#dq').onclick=()=>{cur.tab='drill';go('chapter')};
   $('#qn').onclick=()=>{D.i++;D.i>=D.qs.length?finishDrill():renderDrill()};
-  let chart=null;if(q.sess)chart=new Chart($('#qc'),{sess:q.sess,n:q.n,show:q.show,pick:q.type==='click',marks:q.marks||[],avwaps:q.avwaps||[]});
+  let chart=null;if(q.sess)chart=new Chart($('#qc'),{sess:q.sess,n:q.n,show:q.show,wide:!!q.wide,zoomable:!!q.zoom,zoom:q.zoom||null,pick:q.type==='click',marks:q.marks||[],avwaps:q.avwaps||[]});
   const done=(sc,msg)=>{D.scores.push(sc);const f=$('#qf');f.hidden=false;f.className='feedback '+(sc>=.99?'ok':sc>0?'mid':'bad');
     f.innerHTML=`<span class="v">${sc>=.99?'ถูกต้อง':sc>0?'ใกล้แล้ว · '+Math.round(sc*100)+'%':'ยังไม่ใช่'}</span><div>${msg}</div>`;$('#qn').hidden=false;$('#qn').focus({preventScroll:true})};
   const A2=$('#qa');
