@@ -1346,7 +1346,7 @@ function scenarioQ(k,S){
 /* ============ views ============ */
 const V=$('#view');let homeTimer=null,A=null,D=null,cur={ci:0,li:0,tab:'learn'};
 function go(view){if(homeTimer){clearInterval(homeTimer);homeTimer=null}if(A&&A.timer){clearInterval(A.timer);A.timer=null}
-  ({home:renderHome,chapter:renderChapter,drill:renderDrill,result:renderResult,arena:renderArena,letters:renderLetters,decide:renderDecide,asia:renderAsia})[view]();scrollTo(0,0)}
+  ({home:renderHome,chapter:renderChapter,drill:renderDrill,result:renderResult,arena:renderArena,letters:renderLetters,decide:renderDecide,asia:renderAsia,pinchDrill:renderPinchDrill})[view]();scrollTo(0,0)}
 $('#brand').onclick=()=>go('home');
 
 function nextIdx(){for(let i=0;i<CH.length;i++)if(chState(CH[i].id).best<.6)return unlocked(i)?i:-1;return CH.length}
@@ -1371,11 +1371,12 @@ function renderHome(){
       <span class="st">${!aOk?'ล็อก':prog.hero?'Hero':ar.n?`${ar.n} วัน · ${ar.sumR>=0?'+':''}${ar.sumR.toFixed(1)}R`:'พร้อมเล่น'}</span></button>
       ${HAS_REAL?`<button class="lv ${aOk?'':'locked'}" id="ddBtn"><span class="no">◎</span><span><span class="ti">ฝึกจุดตัดสินใจ<small>Decision drill</small></span><br><span class="bl">ข้ามไปเฉพาะจังหวะสำคัญบนทองจริง รอบละ 20 ข้อ ตัดสินใจ Long / Short / รอ แล้ววาง stop เฉลยทันที วัดว่าคุณตกรถหรือเข้ามั่วบ่อยแค่ไหน และดูพัฒนาการแต่ละรอบ</span></span><span class="st">${!aOk?'ล็อก':(prog.dd||[]).length?`${prog.dd.length} รอบ · ล่าสุด ${Math.round(100*prog.dd.at(-1).ok/prog.dd.at(-1).n)}%`:'พร้อมเล่น'}</span></button>`:''}
       ${asSets().length?`<button class="lv ${aOk?'':'locked'}" id="asBtn"><span class="no">5m</span><span><span class="ti">ฝึกระบบเอเชีย<small>EMA9 × yNY-VWAP</small></span><br><span class="bl">ฝึกกฎช่วงเอเชียบนทองจริง 5 นาที: EMA9 ตัด VWAP นิวยอร์กเมื่อวาน → retest ยืน → เข้า · วาง stop · ออกเมื่อปิดข้าม EMA9 กลับ รอบละ 20 ข้อ ตรวจว่าตรงกฎทันที</span></span><span class="st">${!aOk?'ล็อก':(prog.as||[]).length?`${prog.as.length} รอบ · ล่าสุด ${Math.round(100*prog.as.at(-1).ok/prog.as.at(-1).n)}%`:'พร้อมเล่น'}</span></button>`:''}
+      ${HAS_REAL?`<button class="lv ${aOk?'':'locked'}" id="pzBtn"><span class="no">⇕</span><span><span class="ti">ฝึกระบบ Pinch<small>AVWAP squeeze breakout</small></span><br><span class="bl">ฝึก setup ที่เป็นบวกทุกช่วงเวลาบนทองจริง 15 นาที: ดูการบีบระหว่าง AVWAP สองเส้น เข้าเมื่อ breakout ครบ 2 ข้อ แล้ววาง stop รอบละ 20 ข้อ ตรวจว่าตรงกฎทันที</span></span><span class="st">${!aOk?'ล็อก':(prog.pz||[]).length?`${prog.pz.length} รอบ · ล่าสุด ${Math.round(100*prog.pz.at(-1).ok/prog.pz.at(-1).n)}%`:'พร้อมเล่น'}</span></button>`:''}
     </div></section>
   <footer class="wrap foot"><span>ข้อมูลทั้งหมดเป็นข้อมูลจำลองเพื่อการศึกษา ไม่ใช่คำแนะนำการลงทุน</span>
     <span>${prog.unlockAll?'':'<button class="link" id="unl">มีพื้นฐานแล้ว? ปลดล็อกทุกด่าน</button> · '}<span id="rst"><button class="link" id="rs">ล้างความคืบหน้า</button></span></span></footer>`;
   V.querySelectorAll('.lv[data-ci]').forEach(b=>b.onclick=()=>{const i=+b.dataset.ci;if(!unlocked(i))return;cur={ci:i,li:0,tab:'learn'};go('chapter')});
-  $('#arenaBtn').onclick=()=>{if(aOk)go('arena')};$('#ddBtn')&&($('#ddBtn').onclick=()=>{if(aOk){DD=null;go('decide')}});$('#asBtn')&&($('#asBtn').onclick=()=>{if(aOk){AS=null;go('asia')}});$('#ltBtn').onclick=()=>{if(ltOk){LT=null;go('letters')}};
+  $('#arenaBtn').onclick=()=>{if(aOk)go('arena')};$('#ddBtn')&&($('#ddBtn').onclick=()=>{if(aOk){DD=null;go('decide')}});$('#asBtn')&&($('#asBtn').onclick=()=>{if(aOk){AS=null;go('asia')}});$('#pzBtn')&&($('#pzBtn').onclick=()=>{if(aOk){PZ=null;go('pinchDrill')}});$('#ltBtn').onclick=()=>{if(ltOk){LT=null;go('letters')}};
   $('#go1').onclick=()=>{if(ni>=0&&ni<CH.length){cur={ci:ni,li:0,tab:'learn'};go('chapter')}else go('arena')};
   $('#goA')&&($('#goA').onclick=()=>go('arena'));
   $('#unl')&&($('#unl').onclick=()=>{prog.unlockAll=true;save();go('home');toast('ปลดล็อกทุกด่านแล้ว')});
@@ -1859,6 +1860,42 @@ function asSummary(){const H=asHist(),L=H.at(-1),pc=r=>Math.round(100*r.ok/r.n),
       <div class="tbl"><table><thead><tr><th>รอบ</th><th>วันที่</th><th>ตรงกฎ</th><th>ตกรถ</th><th>เข้าผิดกฎ</th><th>ผิดฝั่ง</th><th>Stop</th><th>ออก</th></tr></thead><tbody>${H.map((r,k)=>({r,k})).slice(-12).reverse().map(({r,k})=>`<tr><td>${k+1}</td><td>${new Date(r.t).toLocaleDateString('th-TH')}</td><td class="num">${pc(r)}%</td><td class="num">${r.miss}</td><td class="num">${r.fomo}</td><td class="num">${r.wrong}</td><td class="num">${r.stop}/${r.stopN}</td><td class="num">${r.ex}/${r.exN}</td></tr>`).join('')}</tbody></table></div></div>
     <p style="color:var(--muted);font-size:13px">เป้าหมาย: ตรงกฎ 90% ขึ้นไปหลายรอบติด แล้วค่อยไปเทรด demo · ผล backtest ของระบบนี้ (ช่วงเอเชีย 5 นาที ก่อนหักต้นทุนจริง): XAU ธ.ค.–พ.ค. +17.4R จาก 41 ไม้ · มิ.ย.–พ.ย. +29.3R จาก 55 ไม้ · GC ต.ค.–พ.ย. +5.3R จาก 17 ไม้ · ระบบชนะราว 30–40% กำไรมาจากไม้ที่วิ่งยาวไม่กี่ไม้ จึงต้องเทรดทุกสัญญาณ</p>
     <div style="display:flex;gap:8px"><button class="btn primary" id="asAgain">เล่นอีกรอบ</button></div></div>`}
+/* ============ pinch system drill ============ */
+// Practice the AVWAP pinch rule (see pinchScan) on real 15m gold: half the questions are breakouts that meet both conditions
+// (pick the side, then the stop), half are bars still inside the squeeze or meeting only one condition (the answer is to wait).
+let PZ=null;
+function pzNew(){const P=pinchPool(),W=w=>shuffle(P.wait.filter(x=>x.v.why===w));
+  const qs=shuffle([...shuffle(P.entry).slice(0,10),...W('nohh').slice(0,4),...W('noav').slice(0,2),...W('inside').slice(0,4)]);PZ={qs,i:0,stage:'q',res:[]}}
+function pzHist(){return prog.pz||(prog.pz=[])}
+function renderPinchDrill(){if(!PZ)pzNew();const T=PZ,done=T.i>=T.qs.length,c=k=>T.res.filter(r=>r[k]).length;
+  V.innerHTML=`<section class="wrap arena"><div class="ahead"><div><p class="eyebrow">ฝึกระบบ Pinch · ทองจริง 15 นาที</p><h1>${done?'สรุปรอบนี้':`ข้อ ${T.i+1} / ${T.qs.length}`}</h1></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn" id="pzNew">เริ่มรอบใหม่</button><button class="link" id="pzBack">← เส้นทาง</button></div></div>
+    <div class="diffbar"><p class="diffd">กฎ (ขาขึ้น ขาลงกลับด้าน): เส้นเขียว = AVWAP จาก low ของวัน · เส้นส้ม = AVWAP จาก swing high หลังจากนั้น · 2 แท่งล่าสุดปิดระหว่างสองเส้น → เข้าเมื่อแท่งปิดเหนือเส้นส้ม <b>และ</b> เหนือ high ของ 3 แท่งก่อนหน้า · stop ใต้ low ตั้งแต่ swing high · เป้า 2R · คะแนนวัดว่าตรงกฎ ไม่ใช่กำไรของไม้นั้น</p></div>
+    <div class="strip"><div><small>ตรงกฎ</small><b>${c('ok')}/${T.res.length}</b></div><div><small>ตกรถ</small><b>${c('miss')}</b></div><div><small>เข้าผิดกฎ</small><b>${c('fomo')}</b></div><div><small>ผิดฝั่ง</small><b>${c('wrong')}</b></div><div><small>Stop ถูก</small><b>${c('stopOk')}/${c('stopN')}</b></div></div>
+    ${done?pzSummary():`<div class="agrid"><div style="min-width:0"><div id="pzChart"></div></div><aside class="ticket" id="pzSide"></aside></div>`}</section>`;
+  $('#pzNew').onclick=()=>{PZ=null;go('pinchDrill')};$('#pzBack').onclick=()=>go('home');
+  if(done){$('#pzAgain')&&($('#pzAgain').onclick=()=>{PZ=null;go('pinchDrill')});return}
+  const q=T.qs[T.i],v=q.v,S=realSession(q.k),ent=v.type==='entry',rev=T.stage==='reveal',last=T.res.at(-1);A={S};
+  const lines=ent&&rev&&last&&last.a===v.sd?[{p:v.e,col:C.fg,label:'เข้า',dash:[2,3]},{p:v.stop,col:C.sell,label:'STOP'},{p:v.tgt,col:C.buy,label:'2R'}]:[];
+  new Chart($('#pzChart'),{sess:S,n:rev?Math.min(S.nb,(ent?v.x:v.i+12)+2):v.i+1,wide:true,zoomable:true,zoom:56,show:PINCH_SHOW,avwaps:pinchAvs(v),lines});
+  const b=S.bars[v.i],up=v.sd>0,ctx=`<div class="pos">ซ่อนวันที่ · ${S.times[v.i]} น.<br>ปิด <b>${f1(b.c)}</b> · เส้นส้ม ${f1(v.AVh)} · เส้นเขียว ${f1(v.AVa)}<br>${up?'high สูงสุด':'low ต่ำสุด'}ของ 3 แท่งก่อนหน้า ${f1(v.rh)}</div>`,side=$('#pzSide');
+  if(T.stage==='q'){side.innerHTML=`${ctx}<div><b>แท่งนี้เพิ่งปิด ตามกฎ pinch ต้องทำอะไร?</b></div><div class="two" style="margin-top:8px"><button class="btn buy" data-a="1">Long</button><button class="btn sell" data-a="-1">Short</button></div><button class="btn" data-a="0" style="width:100%;margin-top:8px">ยังไม่เข้า</button>`;
+    side.querySelectorAll('[data-a]').forEach(x=>x.onclick=()=>{const a=+x.dataset.a,res={a};
+      if(ent){res.ok=a===v.sd;res.miss=a===0;res.wrong=a!==0&&a!==v.sd}else{res.ok=a===0;res.fomo=a!==0}T.res.push(res);
+      if(ent&&res.ok){T.stage='stop';const d=Math.abs(v.e-v.stop),gap=Math.max(1,.15*d),cand=[{p:r1(up?b.l-.1*S.U:b.h+.1*S.U),ok:false,why:'แคบเกิน อยู่แค่หลังแท่ง breakout โดนกวาดง่าย'},{p:r1(v.AVa),ok:false,why:'ใช้เส้นเขียวเป็น stop ไม่ใช่จุดที่การบีบล้มเหลว'},{p:r1(v.e-v.sd*.4*d),ok:false,why:'แคบเกิน ไม่ได้อิงโครงสร้างของการย่อ'},{p:r1(v.e-v.sd*2*d),ok:false,why:'ไกลเกินกว่าโครงสร้าง ทำให้ R เล็กลงโดยไม่จำเป็น'}],pick=[{p:v.stop,ok:true}];for(const o of cand)if(pick.length<3&&(o.p-v.e)*v.sd<0&&pick.every(x=>Math.abs(x.p-o.p)>=gap))pick.push(o);T.stops=shuffle(pick)}else T.stage='reveal';renderPinchDrill()});return}
+  if(T.stage==='stop'){side.innerHTML=`${ctx}<div class="cm good" style="margin:0">ถูก: ${up?'Long':'Short'} ที่ ${f1(v.e)}</div><div style="margin-top:10px"><b>stop ตามกฎอยู่ตรงไหน?</b></div><div class="opts" style="margin-top:8px">${T.stops.map((o,k)=>`<button class="opt" data-s="${k}"><span class="k">${'ABC'[k]}</span><span>${f1(o.p)} <small style="color:var(--muted)">(ห่าง ${f1(Math.abs(v.e-o.p))})</small></span></button>`).join('')}</div>`;
+    side.querySelectorAll('[data-s]').forEach(x=>x.onclick=()=>{const o=T.stops[+x.dataset.s];Object.assign(last,{stopN:true,stopOk:o.ok,stopWhy:o.why});T.stage='reveal';renderPinchDrill()});return}
+  const msg=ent?`<div class="cm ${last.ok?'good':'bad'}" style="margin:0">${last.ok?'ถูก':last.miss?'ตกรถ':'ผิดฝั่ง'}: ครบ 2 ข้อ ปิด${up?'เหนือ':'ใต้'}เส้นส้ม (${f1(v.AVh)}) และ${up?'เหนือ high':'ใต้ low'} 3 แท่ง (${f1(v.rh)}) → ${up?'Long':'Short'}</div>${last.stopN?`<p style="margin-top:8px">${last.stopOk?'stop ถูกตามกฎ':'stop ไม่ตรงกฎ: '+last.stopWhy} (ตามกฎ ${f1(v.stop)})</p>`:''}<p>ไม้นี้จบด้วย<b>${v.why}</b> ผล <b class="mono">${fr(v.R)}R</b>${v.R<0?' · แพ้ได้ แต่การทำตามกฎยังถูก':''}</p>`
+    :`<div class="cm ${last.ok?'good':'bad'}" style="margin:0">${last.ok?'ถูก: ยังไม่เข้า':'เข้าผิดกฎ: ยังไม่ครบเงื่อนไข'}</div><p style="margin-top:8px">${pinchWhy(v.why,v.sd)}</p>`;
+  side.innerHTML=`${ctx}${msg}<button class="btn primary" id="pzNext" style="width:100%">${T.i+1<T.qs.length?'ข้อถัดไป':'ดูสรุป'}</button>`;
+  $('#pzNext').onclick=()=>{T.i++;T.stage='q';if(T.i>=T.qs.length){const R=T.res,c2=k=>R.filter(x=>x[k]).length,H=pzHist();H.push({t:Date.now(),n:R.length,ok:c2('ok'),miss:c2('miss'),fomo:c2('fomo'),wrong:c2('wrong'),stop:c2('stopOk'),stopN:c2('stopN')});if(H.length>40)H.splice(0,H.length-40);save();addXP(c2('ok')*3,'ฝึกระบบ Pinch')}renderPinchDrill()}}
+function pzSummary(){const H=pzHist(),L=H.at(-1),pc=r=>Math.round(100*r.ok/r.n),avg=a=>a.length?Math.round(a.reduce((s,r)=>s+pc(r),0)/a.length):null;
+  const tip=L.miss>=2&&L.miss>=L.fomo?'จุดอ่อนรอบนี้คือ <b>ตกรถ</b> เมื่อครบทั้ง 2 ข้อในแท่งเดียว ให้เข้าที่ราคาปิดทันที':L.fomo>=2?'จุดอ่อนรอบนี้คือ <b>เข้าก่อนครบเงื่อนไข</b> ปิดเหนือเส้นส้มอย่างเดียว หรือทำ higher high อย่างเดียว ยังไม่พอ':L.stopN&&L.stop<L.stopN?'จุดอ่อนรอบนี้คือ <b>stop</b> วางใต้ low ตั้งแต่ swing high ไม่ใช่แค่ใต้แท่ง breakout':'รอบนี้ทำตามกฎได้ดี เล่นซ้ำให้ผลนิ่ง';
+  return`<div class="debrief"><div class="kv"><div><small>ตรงกฎ</small><b>${L.ok}/${L.n} (${pc(L)}%)</b></div><div><small>ตกรถ</small><b>${L.miss}</b></div><div><small>เข้าผิดกฎ</small><b>${L.fomo}</b></div><div><small>ผิดฝั่ง</small><b>${L.wrong}</b></div><div><small>Stop ถูก</small><b>${L.stop}/${L.stopN}</b></div></div><p>${tip}</p>
+    <div><small style="color:var(--muted)">พัฒนาการ (${H.length} รอบ)${H.length>=6?` · 3 รอบแรกเฉลี่ย ${avg(H.slice(0,3))}% → 3 รอบล่าสุด ${avg(H.slice(-3))}%`:' · เล่นครบ 6 รอบเพื่อดูแนวโน้ม'}</small>
+      <div class="tbl"><table><thead><tr><th>รอบ</th><th>วันที่</th><th>ตรงกฎ</th><th>ตกรถ</th><th>เข้าผิดกฎ</th><th>ผิดฝั่ง</th><th>Stop</th></tr></thead><tbody>${H.map((r,k)=>({r,k})).slice(-12).reverse().map(({r,k})=>`<tr><td>${k+1}</td><td>${new Date(r.t).toLocaleDateString('th-TH')}</td><td class="num">${pc(r)}%</td><td class="num">${r.miss}</td><td class="num">${r.fomo}</td><td class="num">${r.wrong}</td><td class="num">${r.stop}/${r.stopN}</td></tr>`).join('')}</tbody></table></div></div>
+    <p style="color:var(--muted);font-size:13px">เป้าหมาย: ตรงกฎ 90% ขึ้นไปหลายรอบติด · ผล backtest ของ pinch (ก่อนหักต้นทุนจริง): 30m ส.ค. 2025–ก.พ. 2026 +8.0R · ก.พ.–ก.ค. 2026 +5.8R · ส.ค.–ธ.ค. 2026 +9.2R · 15m เม.ย.–ธ.ค. 2026 +30.4R จาก 103 ไม้ · ชนะราว 50% เฉลี่ยราว +0.3R ต่อไม้</p>
+    <div style="display:flex;gap:8px"><button class="btn primary" id="pzAgain">เล่นอีกรอบ</button></div></div>`}
 function hint(t){const h=$('#hint');if(h)h.textContent=t}
 function say(lv,txt){A.coach.push({lv,txt,i:A.n-1});renderCoach()}
 function renderCoach(){const el=$('#coach');if(!el)return;
