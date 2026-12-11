@@ -59,6 +59,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
   <button id="bSess" title="ข้ามไปจุดเปิด session ถัดไป">→ session ถัดไป</button>
   <input type="date" id="date" aria-label="เลือกวัน"><button id="bGo">ไปวันนี้</button><button id="bRand">สุ่มวัน</button>
   <span class="sp"></span>
+  <button id="vwA" style="color:#5aa2f0" aria-pressed="true">VWAP เอเชีย</button><button id="vwN" style="color:#ff8fb1" aria-pressed="true">VWAP NY</button><button id="vwY" style="color:#ff8fb1" aria-pressed="true">NY เมื่อวาน ┄</button>
   <button id="bAv" title="กดแล้วคลิกแท่งบนกราฟใดก็ได้เพื่อปัก AVWAP">+ AVWAP</button>
   <select id="avQuick" aria-label="ปัก AVWAP ด่วน"><option value="">ปักด่วน…</option><option value="lo">low ของวันนี้</option><option value="hi">high ของวันนี้</option><option value="vol">แท่ง volume สูงสุดวันนี้</option><option value="asia">เปิดเอเชีย</option><option value="london">เปิดลอนดอน</option><option value="ny">เปิดนิวยอร์ก</option><option value="yny">เปิดนิวยอร์กเมื่อวาน</option></select>
 </header>
@@ -105,7 +106,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
 {
 const $=s=>document.querySelector(s),K='rl.xau.',TH=7*36e5;
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(K+k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(K+k,JSON.stringify(v))}catch(e){}}};
-let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,E9,E21,E50,E200,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
+let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,NYS,YNYS,E9,E21,E50,E200,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
 const AVC=['#7ee0c3','#ffb86b','#b6a4ff','#f2e38c','#ff8fb1','#8fd3ff'];
 // New York offset (DST: 2nd Sunday of March 07:00 UTC to 1st Sunday of November 06:00 UTC)
 const dstCache={};function isDST(ms){const y=new Date(ms).getUTCFullYear();let c=dstCache[y];if(!c){const sun=(m,n)=>{const d=new Date(Date.UTC(y,m,1));const f=(7-d.getUTCDay())%7;return Date.UTC(y,m,1+f+7*(n-1))};c=dstCache[y]=[sun(2,2)+7*36e5,sun(10,1)+6*36e5]}return ms>=c[0]&&ms<c[1]}
@@ -124,6 +125,9 @@ function decode(d){N=d.n;T=new Float64Array(N);O=new Float64Array(N);H=new Float
   // prefix sums for any VWAP, session start / segment per bar
   TP=new Float64Array(N);SPV=new Float64Array(N+1);SV=new Float64Array(N+1);ET=new Int16Array(N);SS=new Int32Array(N);SEG=new Int8Array(N);
   let s0=0;for(let i=0;i<N;i++){TP[i]=(H[i]+L[i]+C[i])/3;SPV[i+1]=SPV[i]+TP[i]*V[i];SV[i+1]=SV[i]+V[i];const m=ET[i]=etM(T[i]);if(m===1080)s0=i;SS[i]=s0;SEG[i]=m>=1080||m<180?0:m<500?1:2}
+  // New York VWAP anchors: today's New York open (from 08:20 NY) and yesterday's, carried through today
+  NYS=new Int32Array(N).fill(-1);YNYS=new Int32Array(N).fill(-1);{const ny=new Map();for(let i=1;i<N;i++)if(SEG[i]===2&&SEG[i-1]!==2&&!ny.has(SS[i]))ny.set(SS[i],i);
+    for(let i=0;i<N;i++){const t=ny.get(SS[i]);if(t!=null&&t<=i)NYS[i]=t;if(SS[i]>0){const y=ny.get(SS[SS[i]-1]);if(y!=null)YNYS[i]=y}}}
   const ema=n=>{const a=new Float64Array(N),k=2/(n+1);a[0]=C[0];for(let i=1;i<N;i++)a[i]=a[i-1]+k*(C[i]-a[i-1]);return a};E9=ema(9);E21=ema(21);E50=ema(50);E200=ema(200);
   MFI=new Float64Array(N).fill(NaN);{let p=0,q=0;const pm=[],nm=[];for(let i=0;i<N;i++){const mf=TP[i]*V[i],u=i&&TP[i]>TP[i-1]?mf:0,dn=i&&TP[i]<TP[i-1]?mf:0;pm.push(u);nm.push(dn);p+=u;q+=dn;if(pm.length>7){p-=pm.shift();q-=nm.shift()}if(i>=7)MFI[i]=q<=0?100:100-100/(1+p/q)}}
   SK=new Float64Array(N).fill(NaN);SD=new Float64Array(N).fill(NaN);{const raw=new Float64Array(N);for(let i=8;i<N;i++){let a=-1e9,b=1e9;for(let j=i-8;j<=i;j++){a=Math.max(a,H[j]);b=Math.min(b,L[j])}raw[i]=a>b?100*(C[i]-b)/(a-b):50;if(i>=10)SK[i]=(raw[i]+raw[i-1]+raw[i-2])/3;if(i>=12)SD[i]=(SK[i]+SK[i-1]+SK[i-2])/3}}
@@ -166,18 +170,24 @@ function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRec
 // ---------- building each panel from the data up to cur ----------
 const xlab=(idx,ms)=>{const out=[];let last=-1;idx.forEach((t,k)=>{const d=new Date(t+TH),h=d.getUTCHours();const key=ms>=36e5?d.getUTCDate():Math.floor((d.getUTCHours()*60+d.getUTCMinutes())/(ms>=9e5?240:60));if(key!==last&&k>0)out.push({i:k,t:ms>=36e5?thD(t):thT(t)});last=key});return out.filter((_,k)=>k%2===0)};
 function posHL(){if(!pos)return[];const a=[{p:pos.e,col:'#e3e8ef',label:'เข้า',dash:[2,3],keep:true}];if(pos.stop!=null)a.push({p:pos.stop,col:'#ef5350',label:'STOP',keep:true});if(pos.tgt!=null)a.push({p:pos.tgt,col:'#26a69a',label:'เป้า',keep:true});return a}
+// separate VWAPs: Asia (session open), New York today, New York yesterday (dashed, carried through today)
+const vwOn=Object.assign({asia:true,ny:true,yny:true},ls.get('vw')||{});
+const vwAsia=j=>vwapAt(SS[j],j),vwNy=j=>NYS[j]>=0?vwapAt(NYS[j],j):null,vwYny=j=>YNYS[j]>=0?vwapAt(YNYS[j],j):null;
+function vwLines(count,map){const out=[],mk=f=>Array.from({length:count},(_,k)=>f(map(k)));
+  if(vwOn.asia)out.push({v:mk(vwAsia),col:'#5aa2f0',w:1.8});if(vwOn.yny)out.push({v:mk(vwYny),col:'#ff8fb1',w:1.3,dash:[5,4]});if(vwOn.ny)out.push({v:mk(vwNy),col:'#ff8fb1',w:1.9});return out}
+const vwLab=j=>[vwOn.asia?`<span style="color:#5aa2f0">VWAP เอเชีย ${f2(vwAsia(j))}</span>`:'',vwOn.ny?`<span style="color:#ff8fb1">NY ${f2(vwNy(j))}</span>`:'',vwOn.yny?`<span style="color:#ff8fb1">NY เมื่อวาน ${f2(vwYny(j))}</span>`:''].filter(Boolean).join(' · ');
 function avLines(get,count,map){return avs.map(a=>({col:a.col,w:1.6,v:Array.from({length:count},(_,k)=>{const j=map(k);return j>=a.i?vwapAt(a.i,j):null})}))}
 function render(){if(!N)return;
   // 5m
   {const p=P['#c5'];p.def=110;const n=Math.min(p.zoom||p.def,cur+1),a=cur-n+1,ix=k=>a+k,bars=[],t=[];for(let k=0;k<n;k++){const i=ix(k);bars.push({o:O[i],h:H[i],l:L[i],c:C[i]});t.push(T[i])}
-    const sv=Array.from({length:n},(_,k)=>{const i=ix(k);return vwapAt(SS[i],i)}),ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
-    draw(p,{n,pad:4,bars,lines:[{v:ser(E200),col:'rgba(255,255,255,.55)',w:1.2},{v:ser(E50),col:'#8fd3ff',w:1},{v:ser(E21),col:'#f2e38c',w:1},{v:ser(E9),col:'#ffb86b',w:1.3},{v:sv,col:'#5aa2f0',w:1.8},...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),fmt:v=>v.toFixed(1)});
-    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · <span style="color:#5aa2f0">sVWAP ${f2(vwapAt(SS[cur],cur))}</span> · <span style="color:#ffb86b">EMA9</span> <span style="color:#f2e38c">21</span> <span style="color:#8fd3ff">50</span> <span style="color:#ccc">200</span>`;
+    const ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
+    draw(p,{n,pad:4,bars,lines:[{v:ser(E200),col:'rgba(255,255,255,.55)',w:1.2},{v:ser(E50),col:'#8fd3ff',w:1},{v:ser(E21),col:'#f2e38c',w:1},{v:ser(E9),col:'#ffb86b',w:1.3},...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),fmt:v=>v.toFixed(1)});
+    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#ffb86b">EMA9</span> <span style="color:#f2e38c">21</span> <span style="color:#8fd3ff">50</span> <span style="color:#ccc">200</span>`;
     const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[]});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
     const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[]});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
   // 15m
   {const p=P['#c15'];p.def=90;const k1=M15[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,bars=[],t=[],ends=[];for(let k=0;k<n;k++){const b=agg(B15,a+k,cur);bars.push(b);t.push(T[b.i0]);ends.push(b.e)}
-    const sv=ends.map(e=>vwapAt(SS[e],e));draw(p,{n,pad:3,bars,lines:[{v:sv,col:'#5aa2f0',w:1.8},...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),fmt:v=>v.toFixed(1)});
+    draw(p,{n,pad:3,bars,lines:[...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),fmt:v=>v.toFixed(1)});
     p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b>`;
     // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
@@ -224,7 +234,7 @@ function clickPanel(p,e){if(!p.map)return;const r=p.cv.getBoundingClientRect(),x
 // ---------- trading ----------
 function open(sd){if(pos){hint('มีสถานะอยู่แล้ว');return}const cost=+$('#cost').value||0;
   pos={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),sd,i:cur,e:Math.round((C[cur]+sd*cost/2)*100)/100,stop:null,stop0:null,tgt:null,cost,tag:$('#tag').value,mfe:0,mae:0,
-    ctx:{mfi:+f1(MFI[cur]),stoK:+f1(SK[cur]),stoD:+f1(SD[cur]),vsVwap:C[cur]>=vwapAt(SS[cur],cur)?'เหนือ':'ใต้',ema9vs21:E9[cur]>=E21[cur]?'เหนือ':'ใต้',cloud:ctx.cloud,tk:ctx.tk,chikou:ctx.chikou||'—',avwaps:avs.length,session:['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]]}};
+    ctx:{mfi:+f1(MFI[cur]),stoK:+f1(SK[cur]),stoD:+f1(SD[cur]),vsAsiaVwap:C[cur]>=vwAsia(cur)?'เหนือ':'ใต้',vsNyVwap:vwNy(cur)==null?'—':C[cur]>=vwNy(cur)?'เหนือ':'ใต้',vsYNyVwap:vwYny(cur)==null?'—':C[cur]>=vwYny(cur)?'เหนือ':'ใต้',ema9vs21:E9[cur]>=E21[cur]?'เหนือ':'ใต้',cloud:ctx.cloud,tk:ctx.tk,chikou:ctx.chikou||'—',avwaps:avs.length,session:['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]]}};
   mode='stop';render();hint('คลิกบนกราฟ (5m, 15m หรือ 1H) เพื่อวาง stop')}
 function checkPos(){if(!pos||pos.stop0==null)return;const sd=pos.sd,d=Math.abs(pos.e-pos.stop0),h=H[cur],l=L[cur];
   pos.mfe=Math.max(pos.mfe,((sd>0?h:l)-pos.e)*sd/d);pos.mae=Math.min(pos.mae,((sd>0?l:h)-pos.e)*sd/d);
@@ -252,7 +262,7 @@ function renderJournal(){const tags=[...new Set(trades.map(t=>t.tag))],fs=$('#fT
   const cv=s.curve,eq=$('#eq');if(cv.length<2)eq.innerHTML='<text x="150" y="38" text-anchor="middle" fill="#8e9bac" font-size="11">กราฟ R สะสมจะขึ้นเมื่อมีอย่างน้อย 2 ไม้</text>';else{const mn=Math.min(0,...cv),mx=Math.max(0,...cv),Y=v=>62-(v-mn)/(mx-mn||1)*54,Xx=k=>4+k*(292/(cv.length-1));eq.innerHTML=`<line x1="4" x2="296" y1="${Y(0)}" y2="${Y(0)}" stroke="#2a3442"/><polyline fill="none" stroke="#e6ae4f" stroke-width="1.6" points="${cv.map((v,k)=>Xx(k).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`}
   $('#jt').innerHTML=A.length?`<thead><tr><th>เข้า</th><th>ฝั่ง</th><th>Setup</th><th>R</th><th>ออก</th><th></th></tr></thead><tbody>${A.slice(0,200).map(t=>`<tr title="${esc(t.note||'')}"><td class="mono">${esc(t.entryTime.slice(5))}</td><td class="${t.side==='Long'?'g':'r'}">${esc(t.side)}</td><td>${esc(t.tag)}</td><td class="mono ${t.R>=0?'g':'r'}">${sg(t.R)}</td><td>${esc(t.why)}</td><td><button data-del="${esc(t.id)}" aria-label="ลบไม้นี้" style="min-height:0;padding:0 6px">✕</button></td></tr>`).join('')}</tbody>`:'<tbody><tr><td class="hint">ยังไม่มีไม้ เปิดไม้แรกแล้วระบบจะบันทึกให้เมื่อปิด</td></tr></tbody>';
   $('#jt').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){delTrade(b.dataset.del)}else{b.dataset.armed=1;b.textContent='ลบ?';setTimeout(()=>{b.textContent='✕';delete b.dataset.armed},2500)}})}
-const COLS=['entryTime','exitTime','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsVwap','ema9vs21','cloud','tk','chikou','avwaps','cost','note'];
+const COLS=['entryTime','exitTime','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsAsiaVwap','vsNyVwap','vsYNyVwap','ema9vs21','cloud','tk','chikou','avwaps','cost','note'];
 async function copyText(s,btn){try{await navigator.clipboard.writeText(s);btn.textContent='คัดลอกแล้ว'}catch(e){btn.textContent='คัดลอกไม่ได้'}setTimeout(()=>btn.textContent=btn.id==='cpCsv'?'คัดลอก CSV':'คัดลอก JSON',1500)}
 
 // ---------- wiring ----------
@@ -261,6 +271,7 @@ $('#bSess').onclick=()=>{let i=cur+1;while(i<N-1&&!(SEG[i]!==SEG[i-1]))i++;step(
 $('#bGo').onclick=()=>{if($('#date').value)jumpTo(dayStart($('#date').value))};$('#bRand').onclick=()=>jumpTo(300+Math.floor(Math.random()*(N-600)));
 $('#bAv').onclick=()=>{mode=mode==='av'?null:'av';$('#bAv').classList.toggle('on',mode==='av');hint(mode==='av'?'คลิกแท่งบนกราฟ 5m, 15m หรือ 1H เพื่อปัก AVWAP':'')};
 $('#avQuick').onchange=e=>{if(e.target.value)quickAv(e.target.value);e.target.value=''};
+for(const[id,k]of[['#vwA','asia'],['#vwN','ny'],['#vwY','yny']]){const b=$(id),sync=()=>{b.setAttribute('aria-pressed',vwOn[k]);b.style.opacity=vwOn[k]?1:.45};sync();b.onclick=()=>{vwOn[k]=!vwOn[k];ls.set('vw',vwOn);sync();render()}}
 $('#bL').onclick=()=>open(1);$('#bS').onclick=()=>open(-1);$('#bStop').onclick=()=>{mode='stop';renderPos()};$('#bTgt').onclick=()=>{mode='tgt';renderPos()};
 $('#b2R').onclick=()=>{if(pos&&pos.stop0!=null){pos.tgt=Math.round((pos.e+2*(pos.e-pos.stop0))*100)/100;render()}else hint('วาง stop ก่อน')};
 $('#bBE').onclick=()=>{if(pos&&pos.stop!=null&&(C[cur]-pos.e)*pos.sd>0){pos.stop=pos.e;render()}else hint('ย้าย stop ไปทุนได้เมื่อสถานะกำไร')};
