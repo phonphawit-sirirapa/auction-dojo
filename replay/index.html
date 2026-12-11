@@ -101,7 +101,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
       <div class="kv" id="stats"></div>
       <svg id="eq" viewBox="0 0 300 70" style="width:100%;height:70px" role="img" aria-label="กราฟ R สะสม"></svg>
       <div class="tbl"><table id="jt"></table></div>
-      <div class="row"><button id="cpCsv">คัดลอก CSV</button><button id="cpJson">คัดลอก JSON</button></div>
+      <div class="row"><button id="cpCsv">คัดลอก CSV</button><button id="cpJson">คัดลอก JSON</button><button id="bReset" style="margin-left:auto">รีเซ็ตสถิติ</button></div>
       <p class="hint" id="store">—</p>
     </section>
     <p class="hint">คีย์ลัด: → ไปข้างหน้า 1 แท่ง · Space เล่น/หยุด · L / S เปิด Long / Short · Esc ยกเลิกโหมดคลิก · ล้อเมาส์บนกราฟ = ซูม · เวลาที่แสดงเป็นเวลาไทย · ข้อมูล Binance XAUUSDT perpetual</p>
@@ -149,7 +149,13 @@ const vwapAt=(a,j)=>(SPV[j+1]-SPV[a])/(SV[j+1]-SV[a]);
 const P={};
 function panel(id,lab){const cv=$(id),p=P[id]={cv,lab:lab&&$(lab),zoom:null,map:null};new ResizeObserver(()=>render()).observe(cv);
   cv.addEventListener('wheel',e=>{e.preventDefault();p.zoom=Math.max(30,Math.min(400,Math.round((p.zoom||p.def)*(e.deltaY>0?1.15:.87))));render()},{passive:false});
-  cv.addEventListener('click',e=>clickPanel(p,e));cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect();p.hy=e.clientY-r.top;p.hx=e.clientX-r.left;draw(p,p.spec)});cv.addEventListener('mouseleave',()=>{p.hy=null;draw(p,p.spec)});return p}
+  cv.addEventListener('click',e=>clickPanel(p,e));
+  // crosshair: the vertical line and time follow the mouse on every panel of the same timeframe
+  const grp=()=>(p.grp||[id]).map(g=>P[g]).filter(Boolean);
+  cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),hx=e.clientX-r.left,hy=e.clientY-r.top;for(const q of grp()){q.hx=hx;q.hy=q===p?hy:null;draw(q,q.spec)}});
+  cv.addEventListener('mouseleave',()=>{for(const q of grp()){q.hx=q.hy=null;draw(q,q.spec)}});return p}
+const WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
+const thHover=ms=>{const d=new Date(ms+TH);return `${WD[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth()+1} · ${thT(ms)}`};
 function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRect(),W=r.width,Hh=r.height;if(!W||!Hh)return;const dpr=devicePixelRatio||1;
   if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(Hh*dpr)){cv.width=Math.round(W*dpr);cv.height=Math.round(Hh*dpr)}
   const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#131a24';x.fillRect(0,0,W,Hh);
@@ -161,7 +167,7 @@ function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRec
   const rg=hi-lo;let st=1;for(const v of[.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,500,1000,2000,5000,1e4,2e4,5e4,1e5,2e5,5e5,1e6,2e6,5e6])if(rg/v<=6){st=v;break}
   for(let v=Math.ceil(lo/st)*st;v<=hi;v+=st){const y=Math.round(Y(v))+.5;x.strokeStyle='rgba(142,155,172,.08)';x.beginPath();x.moveTo(0,y);x.lineTo(W-ax,y);x.stroke();x.fillStyle='#8e9bac';x.fillText(s.fmt?s.fmt(v):v.toFixed(st<1?2:0),W-ax+4,y)}
   for(const g of s.guides||[]){const y=Math.round(Y(g))+.5;x.strokeStyle='rgba(142,155,172,.3)';x.setLineDash([3,4]);x.beginPath();x.moveTo(0,y);x.lineTo(W-ax,y);x.stroke();x.setLineDash([])}
-  for(const t of s.xl||[]){const xx=Math.round(X(t.i)-slot/2)+.5;x.strokeStyle='rgba(142,155,172,.12)';x.beginPath();x.moveTo(xx,top);x.lineTo(xx,top+ph);x.stroke();x.fillStyle='#8e9bac';x.fillText(t.t,xx+3,Hh-8)}
+  for(const t of s.xl||[]){const xx=Math.round(X(t.i)-slot/2)+.5;x.strokeStyle='rgba(142,155,172,.12)';x.beginPath();x.moveTo(xx,top);x.lineTo(xx,top+ph);x.stroke()}
   x.save();x.beginPath();x.rect(0,top,W-ax,ph);x.clip();
   for(const c of s.cloud||[])for(let i=0;i+1<c.a.length;i++){const a0=c.a[i],a1=c.a[i+1],b0=c.b[i],b1=c.b[i+1];if([a0,a1,b0,b1].some(v=>v==null||!isFinite(v)))continue;x.fillStyle=a0+a1>=b0+b1?'rgba(38,166,154,.18)':'rgba(239,83,80,.18)';x.beginPath();x.moveTo(X(i),Y(a0));x.lineTo(X(i+1),Y(a1));x.lineTo(X(i+1),Y(b1));x.lineTo(X(i),Y(b0));x.closePath();x.fill()}
   const bw=Math.max(1,slot*.62);for(let i=0;i<(s.bars||[]).length;i++){const b=s.bars[i];if(!b)continue;const up=b.c>=b.o,col=up?'#26a69a':'#ef5350';x.strokeStyle=x.fillStyle=col;const xx=X(i);x.beginPath();x.moveTo(Math.round(xx)+.5,Y(b.h));x.lineTo(Math.round(xx)+.5,Y(b.l));x.stroke();const y1=Y(Math.max(b.o,b.c)),y2=Y(Math.min(b.o,b.c));x.fillRect(xx-bw/2,y1,bw,Math.max(1,y2-y1))}
@@ -169,8 +175,12 @@ function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRec
   for(const h of s.hl||[]){const y=Math.round(Y(h.p))+.5;x.strokeStyle=h.col;x.setLineDash(h.dash||[6,4]);x.beginPath();x.moveTo(0,y);x.lineTo(W-ax,y);x.stroke();x.setLineDash([])}
   x.restore();
   for(const h of s.hl||[]){const y=Y(h.p);if(y<top||y>top+ph)continue;x.fillStyle=h.col;x.fillRect(W-ax,y-8,ax,16);x.fillStyle='#0d1117';x.fillText(h.label||(s.fmt?s.fmt(h.p):h.p.toFixed(2)),W-ax+3,y)}
-  if(p.hy!=null&&p.hy>top&&p.hy<top+ph){x.strokeStyle='rgba(227,232,239,.35)';x.setLineDash([2,3]);x.beginPath();x.moveTo(0,p.hy+.5);x.lineTo(W-ax,p.hy+.5);x.stroke();x.beginPath();x.moveTo(p.hx+.5,top);x.lineTo(p.hx+.5,top+ph);x.stroke();x.setLineDash([]);
-    const v=p.map.toP(p.hy);x.fillStyle='#e3e8ef';x.fillRect(W-ax,p.hy-8,ax,16);x.fillStyle='#0d1117';x.fillText(s.fmt?s.fmt(v):v.toFixed(2),W-ax+3,p.hy)}}
+  x.strokeStyle='rgba(227,232,239,.35)';x.setLineDash([2,3]);
+  if(p.hx!=null&&p.hx<W-ax){const i=p.map.toI(p.hx),xx=Math.round(X(i))+.5;x.beginPath();x.moveTo(xx,top);x.lineTo(xx,top+ph);x.stroke();
+    const tm=s.times&&s.times[i];if(tm!=null){x.setLineDash([]);const lab=thHover(tm),tw=x.measureText(lab).width+12,bx=Math.max(0,Math.min(W-ax-tw,xx-tw/2));x.fillStyle='#e3e8ef';x.fillRect(bx,Hh-bot,tw,bot);x.fillStyle='#0d1117';x.fillText(lab,bx+6,Hh-bot/2)}}
+  x.setLineDash([2,3]);
+  if(p.hy!=null&&p.hy>top&&p.hy<top+ph){x.beginPath();x.moveTo(0,p.hy+.5);x.lineTo(W-ax,p.hy+.5);x.stroke();x.setLineDash([]);
+    const v=p.map.toP(p.hy);x.fillStyle='#e3e8ef';x.fillRect(W-ax,p.hy-8,ax,16);x.fillStyle='#0d1117';x.fillText(s.fmt?s.fmt(v):v.toFixed(2),W-ax+3,p.hy)}x.setLineDash([])}
 
 // ---------- building each panel from the data up to cur ----------
 const xlab=(idx,ms)=>{const out=[];let last=-1;idx.forEach((t,k)=>{const d=new Date(t+TH),h=d.getUTCHours();const key=ms>=36e5?d.getUTCDate():Math.floor((d.getUTCHours()*60+d.getUTCMinutes())/(ms>=9e5?240:60));if(key!==last&&k>0)out.push({i:k,t:ms>=36e5?thD(t):thT(t)});last=key});return out.filter((_,k)=>k%2===0)};
@@ -186,20 +196,20 @@ function render(){if(!N)return;
   // 5m
   {const p=P['#c5'];p.def=110;const n=Math.min(p.zoom||p.def,cur+1),a=cur-n+1,ix=k=>a+k,bars=[],t=[];for(let k=0;k<n;k++){const i=ix(k);bars.push({o:O[i],h:H[i],l:L[i],c:C[i]});t.push(T[i])}
     const ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
-    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),fmt:v=>v.toFixed(1)});
+    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,fmt:v=>v.toFixed(1)});
     p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span>`;
-    const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[]});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
-    const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[]});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
+    const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[],times:t});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
+    const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[],times:t});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
   // 15m
   {const p=P['#c15'];p.def=90;const k1=M15[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,bars=[],t=[],ends=[];for(let k=0;k<n;k++){const b=agg(B15,a+k,cur);bars.push(b);t.push(T[b.i0]);ends.push(b.e)}
-    draw(p,{n,pad:3,bars,lines:[...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),fmt:v=>v.toFixed(1)});
+    draw(p,{n,pad:3,bars,lines:[...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,fmt:v=>v.toFixed(1)});
     p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b>`;
     // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
-    const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
+    const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
     // OBV on 15m closes
     let ob=0;const obv=[];for(let k=Math.max(1,a-400);k<=k1;k++){const c=agg(B15,k,cur).c,pc=C[B15[k-1].i1];ob+=c>pc?agg(B15,k,cur).v:c<pc?-agg(B15,k,cur).v:0;if(k>=a)obv.push(ob)}
-    draw(P['#cObv'],{n,pad:3,lines:[{v:obv,col:'#5aa2f0',w:1.5}],xl:[],fmt:fk});$('#labObv').innerHTML=`OBV 15m · <b>${fk(obv.at(-1)||0)}</b>`}
+    draw(P['#cObv'],{n,pad:3,lines:[{v:obv,col:'#5aa2f0',w:1.5}],xl:[],times:t,fmt:fk});$('#labObv').innerHTML=`OBV 15m · <b>${fk(obv.at(-1)||0)}</b>`}
   // 1H + Ichimoku
   {const p=P['#c60'];p.def=110;const k1=M60[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,lb=Math.max(0,a-80),hb=[];for(let k=lb;k<=k1;k++)hb.push(agg(B60,k,cur));
     const off=a-lb,mid=(j,m)=>{if(j-m+1<0)return null;let h=-1e9,l=1e9;for(let q=j-m+1;q<=j;q++){h=Math.max(h,hb[q].h);l=Math.min(l,hb[q].l)}return(h+l)/2};
@@ -207,7 +217,7 @@ function render(){if(!N)return;
     for(let k=0;k<n+26;k++){const j=off+k-26;if(j<0||j>=hb.length){sa.push(null);sb.push(null);continue}const t9=mid(j,9),k26=mid(j,26),b52=mid(j,52);sa.push(t9!=null&&k26!=null?(t9+k26)/2:null);sb.push(b52)}
     for(let k=0;k<n;k++){const j=off+k+26;ch.push(j<hb.length?hb[j].c:null)}
     const bars=hb.slice(off),t=bars.map(b=>T[b.i0]),ends=bars.map(b=>b.e);
-    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),fmt:v=>v.toFixed(0)});
+    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,fmt:v=>v.toFixed(0)});
     p.ix=k=>B60[a+k].i0;const last=n-1,cl=sa[last],cb2=sb[last],c=C[cur],in1=cl!=null&&cb2!=null&&c<=Math.max(cl,cb2)&&c>=Math.min(cl,cb2);
     ctx.cloud=cl==null?'—':c>Math.max(cl,cb2)?'เหนือเมฆ':c<Math.min(cl,cb2)?'ใต้เมฆ':'ในเมฆ';ctx.tk=tk[last]!=null&&kj[last]!=null?(tk[last]>kj[last]?'Tenkan>Kijun':'Tenkan<Kijun'):'—';
     {const j=hb.length-1,ref=hb.slice(Math.max(0,j-28),Math.max(0,j-23));if(ref.length){const lo=Math.min(...ref.map(b=>b.l)),hi=Math.max(...ref.map(b=>b.h));ctx.chikou=c>=lo&&c<=hi?'มุดแท่งเทียน':'ลอยพ้น'}}
@@ -282,6 +292,7 @@ function useLocal(){trades=ls.get('trades')||[];$('#store').textContent='บั�
 async function saveTrade(t){if(db){try{await db.doc('trades/'+t.id).set(t);return}catch(e){$('#store').textContent='บันทึกบน Claude ไม่สำเร็จ เก็บในเบราว์เซอร์แทน'}}ls.set('trades',trades)}
 async function delTrade(id){const old=trades.find(t=>t.id===id);for(const s of[old&&old.inShot,old&&old.outShot])if(s){if(s.local)IDB.del(s.local);else if(s.id&&assets){try{await assets.delete(s.id)}catch(e){}}}
   trades=trades.filter(t=>t.id!==id);if(db){try{await db.doc('trades/'+id).delete()}catch(e){}}else ls.set('trades',trades);renderJournal()}
+async function resetAll(){const all=trades.slice();trades=[];renderJournal();for(const t of all){for(const s of[t.inShot,t.outShot])if(s){if(s.local)IDB.del(s.local);else if(s.id&&assets){try{await assets.delete(s.id)}catch(e){}}}if(db){try{await db.doc('trades/'+t.id).delete()}catch(e){}}}if(!db)ls.set('trades',[]);hint('ล้างสถิติแล้ว')}
 function stats(a){const w=a.filter(t=>t.R>0),l=a.filter(t=>t.R<=0),sw=w.reduce((s,t)=>s+t.R,0),sl=-l.reduce((s,t)=>s+t.R,0);let eq=0,pk=0,dd=0;const curve=a.slice().reverse().map(t=>{eq+=t.R;pk=Math.max(pk,eq);dd=Math.min(dd,eq-pk);return eq});
   return{n:a.length,win:a.length?w.length/a.length:0,R:sw-sl,avg:a.length?(sw-sl)/a.length:0,pf:sl?sw/sl:null,dd,curve}}
 function renderJournal(){const tags=[...new Set(trades.map(t=>t.tag))],fs=$('#fTag'),keep=fs.value;fs.innerHTML='<option value="">ทุก setup</option>'+tags.map(t=>`<option${t===keep?' selected':''}>${esc(t)}</option>`).join('');
@@ -315,10 +326,12 @@ $('#b2R').onclick=()=>{if(pos&&pos.stop0!=null){pos.tgt=Math.round((pos.e+2*(pos
 $('#bBE').onclick=()=>{if(pos&&pos.stop!=null&&(C[cur]-pos.e)*pos.sd>0){pos.stop=pos.e;render()}else hint('ย้าย stop ไปทุนได้เมื่อสถานะกำไร')};
 $('#bX').onclick=()=>close(C[cur],'ปิดเอง');$('#fTag').onchange=renderJournal;$('#cost').onchange=()=>render();
 $('#cpCsv').onclick=e=>copyText([COLS.join(',')].concat(trades.map(t=>COLS.map(k=>{const v=t[k]==null?'':String(t[k]);return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))).join('\n'),e.target);
+$('#bReset').onclick=e=>{const b=e.target;if(!trades.length){b.textContent='ยังไม่มีไม้';setTimeout(()=>b.textContent='รีเซ็ตสถิติ',1500);return}if(!b.dataset.armed){b.dataset.armed=1;b.textContent=`ลบทั้ง ${trades.length} ไม้? กดอีกครั้ง`;b.style.color='#ef5350';setTimeout(()=>{delete b.dataset.armed;b.textContent='รีเซ็ตสถิติ';b.style.color=''},3000);return}resetAll().then(()=>{delete b.dataset.armed;b.textContent='รีเซ็ตสถิติ';b.style.color=''})};
 $('#cpJson').onclick=e=>copyText(JSON.stringify(trades,null,1),e.target);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.col').forEach(c=>c.classList.toggle('show',c.dataset.col===b.dataset.c));render()});
 document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight'){e.preventDefault();step(1)}else if(e.key===' '){e.preventDefault();setPlay(!playing)}else if(e.key==='l'||e.key==='L')open(1);else if(e.key==='s'||e.key==='S')open(-1);else if(e.key==='Escape'){$('#ov').hidden=true;mode=null;$('#bAv').classList.remove('on');renderPos()}});
 for(const[id,lab]of[['#c5','#lab5'],['#cMfi','#labMfi'],['#cSto','#labSto'],['#c15','#lab15'],['#cCvd','#labCvd'],['#cObv','#labObv'],['#c60','#lab60']])panel(id,lab);
+for(const g of[['#c5','#cMfi','#cSto'],['#c15','#cCvd','#cObv'],['#c60']])for(const id of g)P[id].grp=g;
 load().then(()=>{$('#load').remove();renderAv();render();initStore()}).catch(e=>{$('#loadN').textContent='โหลดข้อมูลไม่สำเร็จ: '+e.message});
 }
 </script>
