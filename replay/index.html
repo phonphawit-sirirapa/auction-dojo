@@ -42,6 +42,10 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
 .hint{font-size:12px;color:var(--mute)}
 .tbl{overflow:auto;max-height:300px}table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--mute);font-weight:500;position:sticky;top:0;background:var(--panel)}
 .g{color:var(--up)}.r{color:var(--dn)}
+.ov{position:fixed;inset:0;background:rgba(5,8,12,.82);z-index:8;overflow:auto;padding:24px max(12px,env(safe-area-inset-left))}.ov[hidden]{display:none}
+.ovb{max-width:1500px;margin:0 auto;background:#0f151d;border:1px solid var(--line);border-radius:10px;padding:16px;display:grid;gap:12px}
+.shots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:12px}.shots figure{margin:0;display:grid;gap:6px}.shots figcaption{color:var(--mute);font-size:12px}
+.ph{min-height:120px;display:grid;place-items:center;background:var(--panel);border-radius:6px;color:var(--mute);font-size:13px}.ph img{width:100%;height:auto;display:block;border-radius:6px}
 .load{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);z-index:9;font-size:15px}
 .tabs{display:none}
 @media(max-width:1100px){.wrap{grid-template-columns:1fr;height:auto}.side{border-left:0;border-top:1px solid var(--line)}.grid{height:auto;grid-template-columns:1fr}.col{height:auto}.col>.pn{height:180px}.col>.pn:first-child{height:340px}.tabs{display:flex;gap:6px;padding:8px 12px}.col{display:none}.col.show{display:grid}}
@@ -49,6 +53,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
 </style>
 </head>
 <body>
+<div class="ov" id="ov" hidden role="dialog" aria-modal="true" aria-label="รายละเอียดไม้"><div class="ovb"><button id="ovX" style="float:right">ปิด</button><div id="ovC"></div></div></div>
 <div class="load" id="load">กำลังโหลดข้อมูลทอง 5 นาที… <span class="mono" id="loadN">0 MB</span></div>
 <header class="top">
   <h1>XAU Replay Lab</h1>
@@ -218,6 +223,21 @@ function jumpTo(i){if(pos){hint('ปิดสถานะก่อนเปล�
 function dayStart(dstr){const ms=Date.parse(dstr+'T06:00:00Z')-TH;let lo=0,hi=N-1;while(lo<hi){const m=(lo+hi)>>1;T[m]<ms?lo=m+1:hi=m}return lo}
 function hint(t){$('#posBox').textContent=t}
 
+// ---------- chart snapshots at entry and exit: uploaded to the artifact's assets, or kept in this browser (IndexedDB) ----------
+let assets=null;
+const IDB={p:null,open(){return this.p||(this.p=new Promise((ok,no)=>{try{const r=indexedDB.open('rl-shots',1);r.onupgradeneeded=()=>r.result.createObjectStore('s');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)}catch(e){no(e)}}))},
+  async put(k,v){const d=await this.open();return new Promise((ok,no)=>{const t=d.transaction('s','readwrite');t.objectStore('s').put(v,k);t.oncomplete=()=>ok();t.onerror=()=>no(t.error)})},
+  async get(k){const d=await this.open();return new Promise((ok,no)=>{const r=d.transaction('s').objectStore('s').get(k);r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
+  async del(k){try{const d=await this.open();d.transaction('s','readwrite').objectStore('s').delete(k)}catch(e){}}};
+function shotBlob(title){const g=document.querySelector('.grid'),gr=g.getBoundingClientRect(),hd=30,s=Math.min(1,1600/gr.width),cv=document.createElement('canvas');
+  cv.width=Math.round(gr.width*s);cv.height=Math.round((gr.height+hd)*s);const x=cv.getContext('2d');x.scale(s,s);x.fillStyle='#0d1117';x.fillRect(0,0,gr.width,gr.height+hd);
+  x.fillStyle='#e6ae4f';x.font='600 15px "IBM Plex Sans Thai",sans-serif';x.textBaseline='middle';x.fillText(title,10,hd/2);
+  for(const pn of g.querySelectorAll('.pn')){const r=pn.getBoundingClientRect();if(!r.width||!r.height)continue;const c=pn.querySelector('canvas'),ox=r.left-gr.left,oy=r.top-gr.top+hd;
+    if(c)x.drawImage(c,ox,oy,r.width,r.height);else{x.fillStyle='#131a24';x.fillRect(ox,oy,r.width,r.height)}const lab=pn.querySelector('.lab');if(lab){x.fillStyle='#c9d2de';x.font='11px "IBM Plex Mono",monospace';x.fillText(lab.textContent.replace('⤢','').trim(),ox+8,oy+11)}}
+  return new Promise(ok=>cv.toBlob(b=>ok(b),'image/jpeg',.8))}
+async function takeShot(key,title){try{const b=await shotBlob(title);if(!b)return null;if(assets){const a=await assets.upload(b);return{id:a.id,url:a.url}}await IDB.put(key,b);return{local:key}}catch(e){return null}}
+async function shotURL(s){try{if(!s)return null;if(s.url&&/^(https:|\/_blob\/)/.test(s.url))return s.url;if(s.id)return'/_blob/'+s.id;if(s.local){const b=await IDB.get(s.local);return b?URL.createObjectURL(b):null}}catch(e){}return null}
+
 // ---------- AVWAP ----------
 function renderAv(){$('#avList').innerHTML=avs.length?avs.map((a,k)=>`<span class="chip" style="border-color:${a.col}"><span style="color:${a.col}">●</span>${esc(a.lab)} <span class="mono">${f2(vwapAt(a.i,cur))}</span><button data-k="${k}" aria-label="ลบ AVWAP นี้">✕</button></span>`).join('')+'<button id="avClr">ล้างทั้งหมด</button>':'<span class="hint">ยังไม่มี กด + AVWAP แล้วคลิกแท่ง</span>';
   $('#avList').querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{avs.splice(+b.dataset.k,1);renderAv();render()});$('#avClr')&&($('#avClr').onclick=()=>{avs=[];renderAv();render()})}
@@ -229,11 +249,13 @@ function quickAv(k){const s0=SS[cur];if(k==='lo'||k==='hi'||k==='vol'){let b=s0;
 function clickPanel(p,e){if(!p.map)return;const r=p.cv.getBoundingClientRect(),xx=e.clientX-r.left,yy=e.clientY-r.top,price=p.map.toP(yy);
   if(mode==='av'&&p.ix){const k=p.map.toI(xx);if(k>=0&&k<p.map.n){addAv(p.ix(k));mode=null;$('#bAv').classList.remove('on')}return}
   if((mode==='stop'||mode==='tgt')&&pos&&['#c5','#c15','#c60'].includes('#'+p.cv.id)){const v=Math.round(price*100)/100;
-    if(mode==='stop'){if((pos.e-v)*pos.sd<=0){hint('stop ต้องอยู่อีกฝั่งของราคาเข้า');return}pos.stop=v;if(pos.stop0==null)pos.stop0=v}else{if((v-pos.e)*pos.sd<=0){hint('เป้าต้องอยู่ฝั่งที่ได้กำไร');return}pos.tgt=v}mode=null;render()}}
+    let first=false;if(mode==='stop'){if((pos.e-v)*pos.sd<=0){hint('stop ต้องอยู่อีกฝั่งของราคาเข้า');return}pos.stop=v;if(pos.stop0==null){pos.stop0=v;first=true}}else{if((v-pos.e)*pos.sd<=0){hint('เป้าต้องอยู่ฝั่งที่ได้กำไร');return}pos.tgt=v}mode=null;render();
+    // entry snapshot once the first stop is on the chart
+    if(first){const q=pos;q.inShotP=takeShot(q.id+'-in',`เข้า ${q.sd>0?'Long':'Short'} @ ${f2(q.e)} · stop ${f2(q.stop0)} · ${thFull(T[q.i])} (เวลาไทยในกราฟ) · ${q.tag}`)}}}
 
 // ---------- trading ----------
 function open(sd){if(pos){hint('มีสถานะอยู่แล้ว');return}const cost=+$('#cost').value||0;
-  pos={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),sd,i:cur,e:Math.round((C[cur]+sd*cost/2)*100)/100,stop:null,stop0:null,tgt:null,cost,tag:$('#tag').value,mfe:0,mae:0,
+  pos={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),entryAt:Date.now(),sd,i:cur,e:Math.round((C[cur]+sd*cost/2)*100)/100,stop:null,stop0:null,tgt:null,cost,tag:$('#tag').value,mfe:0,mae:0,
     ctx:{mfi:+f1(MFI[cur]),stoK:+f1(SK[cur]),stoD:+f1(SD[cur]),vsAsiaVwap:C[cur]>=vwAsia(cur)?'เหนือ':'ใต้',vsNyVwap:vwNy(cur)==null?'—':C[cur]>=vwNy(cur)?'เหนือ':'ใต้',vsYNyVwap:vwYny(cur)==null?'—':C[cur]>=vwYny(cur)?'เหนือ':'ใต้',ema9vs26:E9[cur]>=E26[cur]?'เหนือ':'ใต้',cloud:ctx.cloud,tk:ctx.tk,chikou:ctx.chikou||'—',avwaps:avs.length,session:['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]]}};
   mode='stop';render();hint('คลิกบนกราฟ (5m, 15m หรือ 1H) เพื่อวาง stop')}
 function checkPos(){if(!pos||pos.stop0==null)return;const sd=pos.sd,d=Math.abs(pos.e-pos.stop0),h=H[cur],l=L[cur];
@@ -241,8 +263,12 @@ function checkPos(){if(!pos||pos.stop0==null)return;const sd=pos.sd,d=Math.abs(p
   if(sd>0?l<=pos.stop:h>=pos.stop){close(pos.stop,'โดน stop');return}if(pos.tgt!=null&&(sd>0?h>=pos.tgt:l<=pos.tgt))close(pos.tgt,'ถึงเป้า')}
 function close(px,why){if(!pos)return;if(pos.stop0==null){hint('วาง stop ก่อน ระบบจะคิดผลเป็น R จาก stop แรก');return}
   const p=pos,d=Math.abs(p.e-p.stop0),ex=Math.round((px-p.sd*p.cost/2)*100)/100,R=(ex-p.e)*p.sd/d;
-  const t={id:p.id,saved:Date.now(),sym:'XAUUSDT',side:p.sd>0?'Long':'Short',entryTime:thFull(T[p.i]),entry:p.e,stop:p.stop0,target:p.tgt,exitTime:thFull(T[cur]),exit:ex,why,R:+R.toFixed(3),mfeR:+p.mfe.toFixed(2),maeR:+p.mae.toFixed(2),bars:cur-p.i,tag:p.tag,note:$('#note').value.trim(),cost:p.cost,...p.ctx};
-  pos=null;mode=null;$('#note').value='';trades.unshift(t);saveTrade(t);renderJournal();render();hint(`ปิดไม้: ${why} ${sg(R)}R`)}
+  const now=Date.now(),t={id:p.id,saved:now,sym:'XAUUSDT',side:p.sd>0?'Long':'Short',entryTime:thFull(T[p.i]),entry:p.e,stop:p.stop0,target:p.tgt,exitTime:thFull(T[cur]),exit:ex,why,R:+R.toFixed(3),mfeR:+p.mfe.toFixed(2),maeR:+p.mae.toFixed(2),bars:cur-p.i,minutes:(cur-p.i)*5,
+    entryAt:thFull(p.entryAt),exitAt:thFull(now),tag:p.tag,note:$('#note').value.trim(),cost:p.cost,...p.ctx};
+  // exit snapshot with the position lines still drawn, then attach both pictures to the saved trade
+  render();const outP=takeShot(p.id+'-out',`ออก ${t.side} @ ${f2(ex)} · ${why} · ${sg(R)}R · ${t.exitTime} (เวลาไทยในกราฟ)`);
+  pos=null;mode=null;$('#note').value='';trades.unshift(t);saveTrade(t);renderJournal();render();hint(`ปิดไม้: ${why} ${sg(R)}R · กำลังบันทึกภาพ…`);
+  Promise.all([p.inShotP||null,outP]).then(([a,b])=>{t.inShot=a;t.outShot=b;saveTrade(t);renderJournal();if(!pos)hint(`ปิดไม้: ${why} ${sg(R)}R · บันทึกภาพ${a&&b?'ครบ':'ไม่ครบ'}แล้ว`)})}
 function renderPos(){const b=$('#posBtns');if(!pos){b.hidden=true;$('#bL').disabled=$('#bS').disabled=false;return}b.hidden=false;$('#bL').disabled=$('#bS').disabled=true;
   const d=pos.stop0!=null?Math.abs(pos.e-pos.stop0):null,r=d?(C[cur]-pos.e)*pos.sd/d:null;
   $('#posBox').innerHTML=`<b class="${pos.sd>0?'g':'r'}">${pos.sd>0?'Long':'Short'}</b> @ ${f2(pos.e)} · stop ${f2(pos.stop)} · เป้า ${f2(pos.tgt)}<br>ตอนนี้ ${f2(C[cur])} · <b class="${r>=0?'g':'r'}">${r==null?'วาง stop ก่อน':sg(r)+'R'}</b> · ${cur-pos.i} แท่ง${mode?'<br><span style="color:var(--gold)">คลิกกราฟเพื่อวาง '+(mode==='stop'?'stop':'เป้า')+'</span>':''}`}
@@ -250,19 +276,29 @@ function renderPos(){const b=$('#posBtns');if(!pos){b.hidden=true;$('#bL').disab
 // ---------- journal & storage ----------
 async function initStore(){let got=false;const t=setTimeout(()=>{if(!got)useLocal()},10000);
   try{if(window.claude&&window.claude.use){db=await window.claude.use('db')}}catch(e){db=null}got=true;clearTimeout(t);
-  if(db){try{const snap=await db.collection('trades').get();trades=snap.docs.map(d=>d.data()).sort((a,b)=>b.saved-a.saved);$('#store').textContent='บันทึกไว้บน Claude · Claude เปิดอ่านมารีวิวกับคุณได้';renderJournal();return}catch(e){db=null}}useLocal()}
-function useLocal(){trades=ls.get('trades')||[];$('#store').textContent='บันทึกไว้ในเบราว์เซอร์นี้เท่านั้น · กดคัดลอก JSON เพื่อเก็บสำรองหรือส่งให้ Claude รีวิว';renderJournal()}
+  try{if(window.claude&&window.claude.use)assets=await window.claude.use('assets')}catch(e){assets=null}
+  if(db){try{const snap=await db.collection('trades').get();trades=snap.docs.map(d=>d.data()).sort((a,b)=>b.saved-a.saved);$('#store').textContent='บันทึกไม้และภาพไว้บน Claude · Claude เปิดอ่านมารีวิวกับคุณได้';renderJournal();return}catch(e){db=null}}useLocal()}
+function useLocal(){trades=ls.get('trades')||[];$('#store').textContent='บันทึกไม้และภาพไว้ในเบราว์เซอร์นี้เท่านั้น · กดคัดลอก JSON เพื่อเก็บสำรองหรือส่งให้ Claude รีวิว';renderJournal()}
 async function saveTrade(t){if(db){try{await db.doc('trades/'+t.id).set(t);return}catch(e){$('#store').textContent='บันทึกบน Claude ไม่สำเร็จ เก็บในเบราว์เซอร์แทน'}}ls.set('trades',trades)}
-async function delTrade(id){trades=trades.filter(t=>t.id!==id);if(db){try{await db.doc('trades/'+id).delete()}catch(e){}}else ls.set('trades',trades);renderJournal()}
+async function delTrade(id){const old=trades.find(t=>t.id===id);for(const s of[old&&old.inShot,old&&old.outShot])if(s){if(s.local)IDB.del(s.local);else if(s.id&&assets){try{await assets.delete(s.id)}catch(e){}}}
+  trades=trades.filter(t=>t.id!==id);if(db){try{await db.doc('trades/'+id).delete()}catch(e){}}else ls.set('trades',trades);renderJournal()}
 function stats(a){const w=a.filter(t=>t.R>0),l=a.filter(t=>t.R<=0),sw=w.reduce((s,t)=>s+t.R,0),sl=-l.reduce((s,t)=>s+t.R,0);let eq=0,pk=0,dd=0;const curve=a.slice().reverse().map(t=>{eq+=t.R;pk=Math.max(pk,eq);dd=Math.min(dd,eq-pk);return eq});
   return{n:a.length,win:a.length?w.length/a.length:0,R:sw-sl,avg:a.length?(sw-sl)/a.length:0,pf:sl?sw/sl:null,dd,curve}}
 function renderJournal(){const tags=[...new Set(trades.map(t=>t.tag))],fs=$('#fTag'),keep=fs.value;fs.innerHTML='<option value="">ทุก setup</option>'+tags.map(t=>`<option${t===keep?' selected':''}>${esc(t)}</option>`).join('');
   const A=keep?trades.filter(t=>t.tag===keep):trades,s=stats(A);
   $('#stats').innerHTML=[['ไม้',s.n],['ชนะ',Math.round(s.win*100)+'%'],['R รวม',sg(s.R)],['เฉลี่ย/ไม้',sg(s.avg)],['PF',s.pf==null?'—':s.pf.toFixed(2)],['DD สูงสุด',s.dd.toFixed(2)+'R']].map(([k,v])=>`<div><small>${k}</small><b>${v}</b></div>`).join('');
   const cv=s.curve,eq=$('#eq');if(cv.length<2)eq.innerHTML='<text x="150" y="38" text-anchor="middle" fill="#8e9bac" font-size="11">กราฟ R สะสมจะขึ้นเมื่อมีอย่างน้อย 2 ไม้</text>';else{const mn=Math.min(0,...cv),mx=Math.max(0,...cv),Y=v=>62-(v-mn)/(mx-mn||1)*54,Xx=k=>4+k*(292/(cv.length-1));eq.innerHTML=`<line x1="4" x2="296" y1="${Y(0)}" y2="${Y(0)}" stroke="#2a3442"/><polyline fill="none" stroke="#e6ae4f" stroke-width="1.6" points="${cv.map((v,k)=>Xx(k).toFixed(1)+','+Y(v).toFixed(1)).join(' ')}"/>`}
-  $('#jt').innerHTML=A.length?`<thead><tr><th>เข้า</th><th>ฝั่ง</th><th>Setup</th><th>R</th><th>ออก</th><th></th></tr></thead><tbody>${A.slice(0,200).map(t=>`<tr title="${esc(t.note||'')}"><td class="mono">${esc(t.entryTime.slice(5))}</td><td class="${t.side==='Long'?'g':'r'}">${esc(t.side)}</td><td>${esc(t.tag)}</td><td class="mono ${t.R>=0?'g':'r'}">${sg(t.R)}</td><td>${esc(t.why)}</td><td><button data-del="${esc(t.id)}" aria-label="ลบไม้นี้" style="min-height:0;padding:0 6px">✕</button></td></tr>`).join('')}</tbody>`:'<tbody><tr><td class="hint">ยังไม่มีไม้ เปิดไม้แรกแล้วระบบจะบันทึกให้เมื่อปิด</td></tr></tbody>';
+  $('#jt').innerHTML=A.length?`<thead><tr><th>เข้า</th><th>ฝั่ง</th><th>Setup</th><th>R</th><th>ออก</th><th></th></tr></thead><tbody>${A.slice(0,200).map(t=>`<tr title="${esc(t.note||'')}"><td class="mono">${esc(t.entryTime.slice(5))}</td><td class="${t.side==='Long'?'g':'r'}">${esc(t.side)}</td><td>${esc(t.tag)}</td><td class="mono ${t.R>=0?'g':'r'}">${sg(t.R)}</td><td>${esc(t.why)}</td><td><button data-see="${esc(t.id)}" style="min-height:0;padding:0 6px">ดู${t.inShot||t.outShot?' 📷':''}</button> <button data-del="${esc(t.id)}" aria-label="ลบไม้นี้" style="min-height:0;padding:0 6px">✕</button></td></tr>`).join('')}</tbody>`:'<tbody><tr><td class="hint">ยังไม่มีไม้ เปิดไม้แรกแล้วระบบจะบันทึกให้เมื่อปิด</td></tr></tbody>';
+  $('#jt').querySelectorAll('[data-see]').forEach(b=>b.onclick=()=>showTrade(trades.find(t=>t.id===b.dataset.see)));
   $('#jt').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){delTrade(b.dataset.del)}else{b.dataset.armed=1;b.textContent='ลบ?';setTimeout(()=>{b.textContent='✕';delete b.dataset.armed},2500)}})}
-const COLS=['entryTime','exitTime','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsAsiaVwap','vsNyVwap','vsYNyVwap','ema9vs26','cloud','tk','chikou','avwaps','cost','note'];
+// one trade in full: both snapshots and every recorded field
+const FIELDS=[['entryTime','เข้า (เวลาในกราฟ)'],['exitTime','ออก (เวลาในกราฟ)'],['minutes','ถือ (นาที)'],['entryAt','กดเข้า (เวลาจริง)'],['exitAt','กดออก (เวลาจริง)'],['side','ฝั่ง'],['tag','Setup'],['entry','ราคาเข้า'],['stop','Stop แรก'],['target','เป้า'],['exit','ราคาออก'],['why','ออกเพราะ'],['R','R'],['mfeR','MFE (R)'],['maeR','MAE (R)'],['session','Session'],['mfi','MFI 7'],['stoK','Stoch %K'],['stoD','Stoch %D'],['vsAsiaVwap','เทียบ VWAP เอเชีย'],['vsNyVwap','เทียบ VWAP NY'],['vsYNyVwap','เทียบ NY เมื่อวาน'],['ema9vs26','EMA9 เทียบ 26'],['cloud','เมฆ 1H'],['tk','TK 1H'],['chikou','Chikou 1H'],['avwaps','AVWAP ที่ปัก'],['cost','ต้นทุน $/oz'],['note','โน้ต']];
+function showTrade(t){if(!t)return;const o=$('#ov');o.hidden=false;
+  $('#ovC').innerHTML=`<h2 style="margin:0 0 8px;font-size:18px">${esc(t.side)} · ${esc(t.tag)} · <span class="${t.R>=0?'g':'r'}">${sg(t.R)}R</span></h2>
+    <div class="shots"><figure><figcaption>ตอนเข้า</figcaption><div class="ph" id="ovIn">${t.inShot?'กำลังโหลดภาพ…':'ไม่มีภาพ'}</div></figure><figure><figcaption>ตอนออก</figcaption><div class="ph" id="ovOut">${t.outShot?'กำลังโหลดภาพ…':'ไม่มีภาพ'}</div></figure></div>
+    <div class="kv" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${FIELDS.filter(([k])=>t[k]!=null&&t[k]!=='').map(([k,l])=>`<div><small>${l}</small><b style="font-size:13px">${esc(t[k])}</b></div>`).join('')}</div>`;
+  for(const[s,id]of[[t.inShot,'#ovIn'],[t.outShot,'#ovOut']])if(s)shotURL(s).then(u=>{const el=$(id);if(!el)return;if(!u){el.textContent='โหลดภาพไม่ได้';return}const im=new Image();im.alt='ภาพกราฟ';im.src=u;el.textContent='';el.append(im)})}
+const COLS=['entryTime','exitTime','minutes','entryAt','exitAt','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsAsiaVwap','vsNyVwap','vsYNyVwap','ema9vs26','cloud','tk','chikou','avwaps','cost','note'];
 async function copyText(s,btn){try{await navigator.clipboard.writeText(s);btn.textContent='คัดลอกแล้ว'}catch(e){btn.textContent='คัดลอกไม่ได้'}setTimeout(()=>btn.textContent=btn.id==='cpCsv'?'คัดลอก CSV':'คัดลอก JSON',1500)}
 
 // ---------- wiring ----------
@@ -273,6 +309,7 @@ $('#bAv').onclick=()=>{mode=mode==='av'?null:'av';$('#bAv').classList.toggle('on
 $('#avQuick').onchange=e=>{if(e.target.value)quickAv(e.target.value);e.target.value=''};
 $('#cvdBig').onclick=()=>{const c=document.querySelector('.col.c15');c.classList.toggle('big');ls.set('cvdBig',c.classList.contains('big'))};if(ls.get('cvdBig'))document.querySelector('.col.c15').classList.add('big');
 for(const[id,k]of[['#vwA','asia'],['#vwN','ny'],['#vwY','yny']]){const b=$(id),sync=()=>{b.setAttribute('aria-pressed',vwOn[k]);b.style.opacity=vwOn[k]?1:.45};sync();b.onclick=()=>{vwOn[k]=!vwOn[k];ls.set('vw',vwOn);sync();render()}}
+$('#ovX').onclick=()=>{$('#ov').hidden=true};$('#ov').onclick=e=>{if(e.target.id==='ov')$('#ov').hidden=true};
 $('#bL').onclick=()=>open(1);$('#bS').onclick=()=>open(-1);$('#bStop').onclick=()=>{mode='stop';renderPos()};$('#bTgt').onclick=()=>{mode='tgt';renderPos()};
 $('#b2R').onclick=()=>{if(pos&&pos.stop0!=null){pos.tgt=Math.round((pos.e+2*(pos.e-pos.stop0))*100)/100;render()}else hint('วาง stop ก่อน')};
 $('#bBE').onclick=()=>{if(pos&&pos.stop!=null&&(C[cur]-pos.e)*pos.sd>0){pos.stop=pos.e;render()}else hint('ย้าย stop ไปทุนได้เมื่อสถานะกำไร')};
@@ -280,7 +317,7 @@ $('#bX').onclick=()=>close(C[cur],'ปิดเอง');$('#fTag').onchange=rend
 $('#cpCsv').onclick=e=>copyText([COLS.join(',')].concat(trades.map(t=>COLS.map(k=>{const v=t[k]==null?'':String(t[k]);return/[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))).join('\n'),e.target);
 $('#cpJson').onclick=e=>copyText(JSON.stringify(trades,null,1),e.target);
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.col').forEach(c=>c.classList.toggle('show',c.dataset.col===b.dataset.c));render()});
-document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight'){e.preventDefault();step(1)}else if(e.key===' '){e.preventDefault();setPlay(!playing)}else if(e.key==='l'||e.key==='L')open(1);else if(e.key==='s'||e.key==='S')open(-1);else if(e.key==='Escape'){mode=null;$('#bAv').classList.remove('on');renderPos()}});
+document.addEventListener('keydown',e=>{if(e.target.matches('input,select'))return;if(e.key==='ArrowRight'){e.preventDefault();step(1)}else if(e.key===' '){e.preventDefault();setPlay(!playing)}else if(e.key==='l'||e.key==='L')open(1);else if(e.key==='s'||e.key==='S')open(-1);else if(e.key==='Escape'){$('#ov').hidden=true;mode=null;$('#bAv').classList.remove('on');renderPos()}});
 for(const[id,lab]of[['#c5','#lab5'],['#cMfi','#labMfi'],['#cSto','#labSto'],['#c15','#lab15'],['#cCvd','#labCvd'],['#cObv','#labObv'],['#c60','#lab60']])panel(id,lab);
 load().then(()=>{$('#load').remove();renderAv();render();initStore()}).catch(e=>{$('#loadN').textContent='โหลดข้อมูลไม่สำเร็จ: '+e.message});
 }
