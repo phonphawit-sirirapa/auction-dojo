@@ -111,7 +111,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
 {
 const $=s=>document.querySelector(s),K='rl.xau.',TH=7*36e5;
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(K+k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(K+k,JSON.stringify(v))}catch(e){}}};
-let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,NYS,YNYS,E9,E26,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
+let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,NYS,YNYS,E9,E26,E200,X15,X60,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
 const AVC=['#7ee0c3','#ffb86b','#b6a4ff','#f2e38c','#ff8fb1','#8fd3ff'];
 // New York offset (DST: 2nd Sunday of March 07:00 UTC to 1st Sunday of November 06:00 UTC)
 const dstCache={};function isDST(ms){const y=new Date(ms).getUTCFullYear();let c=dstCache[y];if(!c){const sun=(m,n)=>{const d=new Date(Date.UTC(y,m,1));const f=(7-d.getUTCDay())%7;return Date.UTC(y,m,1+f+7*(n-1))};c=dstCache[y]=[sun(2,2)+7*36e5,sun(10,1)+6*36e5]}return ms>=c[0]&&ms<c[1]}
@@ -133,16 +133,21 @@ function decode(d){N=d.n;T=new Float64Array(N);O=new Float64Array(N);H=new Float
   // New York VWAP anchors: today's New York open (from 08:20 NY) and yesterday's, carried through today
   NYS=new Int32Array(N).fill(-1);YNYS=new Int32Array(N).fill(-1);{const ny=new Map();for(let i=1;i<N;i++)if(SEG[i]===2&&SEG[i-1]!==2&&!ny.has(SS[i]))ny.set(SS[i],i);
     for(let i=0;i<N;i++){const t=ny.get(SS[i]);if(t!=null&&t<=i)NYS[i]=t;if(SS[i]>0){const y=ny.get(SS[SS[i]-1]);if(y!=null)YNYS[i]=y}}}
-  const ema=n=>{const a=new Float64Array(N),k=2/(n+1);a[0]=C[0];for(let i=1;i<N;i++)a[i]=a[i-1]+k*(C[i]-a[i-1]);return a};E9=ema(9);E26=ema(26);
+  const ema=n=>{const a=new Float64Array(N),k=2/(n+1);a[0]=C[0];for(let i=1;i<N;i++)a[i]=a[i-1]+k*(C[i]-a[i-1]);return a};E9=ema(9);E26=ema(26);E200=ema(200);
   MFI=new Float64Array(N).fill(NaN);{let p=0,q=0;const pm=[],nm=[];for(let i=0;i<N;i++){const mf=TP[i]*V[i],u=i&&TP[i]>TP[i-1]?mf:0,dn=i&&TP[i]<TP[i-1]?mf:0;pm.push(u);nm.push(dn);p+=u;q+=dn;if(pm.length>7){p-=pm.shift();q-=nm.shift()}if(i>=7)MFI[i]=q<=0?100:100-100/(1+p/q)}}
   SK=new Float64Array(N).fill(NaN);SD=new Float64Array(N).fill(NaN);{const raw=new Float64Array(N);for(let i=8;i<N;i++){let a=-1e9,b=1e9;for(let j=i-8;j<=i;j++){a=Math.max(a,H[j]);b=Math.min(b,L[j])}raw[i]=a>b?100*(C[i]-b)/(a-b):50;if(i>=10)SK[i]=(raw[i]+raw[i-1]+raw[i-2])/3;if(i>=12)SD[i]=(SK[i]+SK[i-1]+SK[i-2])/3}}
   CVD=new Float64Array(N);for(let i=0;i<N;i++)CVD[i]=(SS[i]===i||!i?0:CVD[i-1])+DL[i];
   const bucket=ms=>{const B=[],M=new Int32Array(N);let k=-1,last=null;for(let i=0;i<N;i++){const b=Math.floor(T[i]/ms);if(b!==last){B.push({i0:i,i1:i});k++;last=b}else B[k].i1=i;M[i]=k}return[B,M]};
   [B15,M15]=bucket(9e5);[B60,M60]=bucket(36e5);
+  // EMAs on higher-timeframe closes (closed bars); the forming bar is finished off with the live close in hEma
+  const bEma=(B,n)=>{const a=new Float64Array(B.length),k=2/(n+1);a[0]=C[B[0].i1];for(let j=1;j<B.length;j++)a[j]=a[j-1]+k*(C[B[j].i1]-a[j-1]);return a};
+  X15={9:bEma(B15,9),26:bEma(B15,26),200:bEma(B15,200)};X60={200:bEma(B60,200)};
   const st=ls.get('st')||{};cur=Math.min(N-1,Math.max(300,st.cur||Math.floor(N*.5)));avs=(st.avs||[]).filter(a=>a.i<=cur);
   if(st.cost!=null)$('#cost').value=st.cost;$('#date').min=new Date(T[300]+TH).toISOString().slice(0,10);$('#date').max=new Date(T[N-1]+TH).toISOString().slice(0,10)}
 // bar of a higher timeframe as it stands at 5m index j (the last one may still be forming)
 function agg(B,k,j){const b=B[k],e=Math.min(b.i1,j);let h=-1e9,l=1e9,v=0;for(let i=b.i0;i<=e;i++){h=Math.max(h,H[i]);l=Math.min(l,L[i]);v+=V[i]}return{o:O[b.i0],h,l,c:C[e],v,i0:b.i0,e}}
+const hEma=(X,n,k,c)=>k>0?X[n][k-1]+2/(n+1)*(c-X[n][k-1]):c;
+const E2C='#c9d2de';
 const vwapAt=(a,j)=>(SPV[j+1]-SPV[a])/(SV[j+1]-SV[a]);
 
 // ---------- chart drawing ----------
@@ -196,14 +201,15 @@ function render(){if(!N)return;
   // 5m
   {const p=P['#c5'];p.def=110;const n=Math.min(p.zoom||p.def,cur+1),a=cur-n+1,ix=k=>a+k,bars=[],t=[];for(let k=0;k<n;k++){const i=ix(k);bars.push({o:O[i],h:H[i],l:L[i],c:C[i]});t.push(T[i])}
     const ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
-    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,fmt:v=>v.toFixed(1)});
-    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span>`;
+    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},{v:ser(E200),col:E2C,w:1.8},...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,fmt:v=>v.toFixed(1)});
+    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span> · <span style="color:${E2C}">EMA200 ${f2(E200[cur])}</span>`;
     const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[],times:t});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
     const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[],times:t});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
   // 15m
   {const p=P['#c15'];p.def=90;const k1=M15[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,bars=[],t=[],ends=[];for(let k=0;k<n;k++){const b=agg(B15,a+k,cur);bars.push(b);t.push(T[b.i0]);ends.push(b.e)}
-    draw(p,{n,pad:3,bars,lines:[...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,fmt:v=>v.toFixed(1)});
-    p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b>`;
+    const e15=m=>Array.from({length:n},(_,k)=>hEma(X15,m,a+k,C[ends[k]]));const q9=e15(9),q26=e15(26),q200=e15(200);
+    draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q200,col:E2C,w:1.8},...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,fmt:v=>v.toFixed(1)});
+    p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b> · <span style="color:#26d07c">EMA9 ┄ ${f2(q9[n-1])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(q26[n-1])}</span> · <span style="color:${E2C}">EMA200 ${f2(q200[n-1])}</span>`;
     // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
     const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
@@ -217,11 +223,11 @@ function render(){if(!N)return;
     for(let k=0;k<n+26;k++){const j=off+k-26;if(j<0||j>=hb.length){sa.push(null);sb.push(null);continue}const t9=mid(j,9),k26=mid(j,26),b52=mid(j,52);sa.push(t9!=null&&k26!=null?(t9+k26)/2:null);sb.push(b52)}
     for(let k=0;k<n;k++){const j=off+k+26;ch.push(j<hb.length?hb[j].c:null)}
     const bars=hb.slice(off),t=bars.map(b=>T[b.i0]),ends=bars.map(b=>b.e);
-    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,fmt:v=>v.toFixed(0)});
+    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},{v:bars.map((b,k)=>hEma(X60,200,a+k,C[b.e])),col:E2C,w:1.8},...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,fmt:v=>v.toFixed(0)});
     p.ix=k=>B60[a+k].i0;const last=n-1,cl=sa[last],cb2=sb[last],c=C[cur],in1=cl!=null&&cb2!=null&&c<=Math.max(cl,cb2)&&c>=Math.min(cl,cb2);
     ctx.cloud=cl==null?'—':c>Math.max(cl,cb2)?'เหนือเมฆ':c<Math.min(cl,cb2)?'ใต้เมฆ':'ในเมฆ';ctx.tk=tk[last]!=null&&kj[last]!=null?(tk[last]>kj[last]?'Tenkan>Kijun':'Tenkan<Kijun'):'—';
     {const j=hb.length-1,ref=hb.slice(Math.max(0,j-28),Math.max(0,j-23));if(ref.length){const lo=Math.min(...ref.map(b=>b.l)),hi=Math.max(...ref.map(b=>b.h));ctx.chikou=c>=lo&&c<=hi?'มุดแท่งเทียน':'ลอยพ้น'}}
-    $('#lab60').innerHTML=`1H · Ichimoku · <b>${ctx.cloud}</b> · ${ctx.tk} · Chikou ${ctx.chikou||'—'}`}
+    $('#lab60').innerHTML=`1H · Ichimoku · <b>${ctx.cloud}</b> · ${ctx.tk} · Chikou ${ctx.chikou||'—'} · <span style="color:${E2C}">EMA200 ${f2(hEma(X60,200,k1,C[cur]))}</span>`}
   const seg=['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]];$('#clock').textContent=`${thFull(T[cur])} (เวลาไทย) · ช่วง${seg}`;
   renderPos();ls.set('st',{cur,avs,cost:+$('#cost').value})}
 const ctx={};
@@ -266,7 +272,7 @@ function clickPanel(p,e){if(!p.map)return;const r=p.cv.getBoundingClientRect(),x
 // ---------- trading ----------
 function open(sd){if(pos){hint('มีสถานะอยู่แล้ว');return}const cost=+$('#cost').value||0;
   pos={id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),entryAt:Date.now(),sd,i:cur,e:Math.round((C[cur]+sd*cost/2)*100)/100,stop:null,stop0:null,tgt:null,cost,tag:$('#tag').value,mfe:0,mae:0,
-    ctx:{mfi:+f1(MFI[cur]),stoK:+f1(SK[cur]),stoD:+f1(SD[cur]),vsAsiaVwap:C[cur]>=vwAsia(cur)?'เหนือ':'ใต้',vsNyVwap:vwNy(cur)==null?'—':C[cur]>=vwNy(cur)?'เหนือ':'ใต้',vsYNyVwap:vwYny(cur)==null?'—':C[cur]>=vwYny(cur)?'เหนือ':'ใต้',ema9vs26:E9[cur]>=E26[cur]?'เหนือ':'ใต้',cloud:ctx.cloud,tk:ctx.tk,chikou:ctx.chikou||'—',avwaps:avs.length,session:['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]]}};
+    ctx:{mfi:+f1(MFI[cur]),stoK:+f1(SK[cur]),stoD:+f1(SD[cur]),vsAsiaVwap:C[cur]>=vwAsia(cur)?'เหนือ':'ใต้',vsNyVwap:vwNy(cur)==null?'—':C[cur]>=vwNy(cur)?'เหนือ':'ใต้',vsYNyVwap:vwYny(cur)==null?'—':C[cur]>=vwYny(cur)?'เหนือ':'ใต้',ema9vs26:E9[cur]>=E26[cur]?'เหนือ':'ใต้',vsEma200:C[cur]>=E200[cur]?'เหนือ':'ใต้',cloud:ctx.cloud,tk:ctx.tk,chikou:ctx.chikou||'—',avwaps:avs.length,session:['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]]}};
   mode='stop';render();hint('คลิกบนกราฟ (5m, 15m หรือ 1H) เพื่อวาง stop')}
 function checkPos(){if(!pos||pos.stop0==null)return;const sd=pos.sd,d=Math.abs(pos.e-pos.stop0),h=H[cur],l=L[cur];
   pos.mfe=Math.max(pos.mfe,((sd>0?h:l)-pos.e)*sd/d);pos.mae=Math.min(pos.mae,((sd>0?l:h)-pos.e)*sd/d);
@@ -303,13 +309,13 @@ function renderJournal(){const tags=[...new Set(trades.map(t=>t.tag))],fs=$('#fT
   $('#jt').querySelectorAll('[data-see]').forEach(b=>b.onclick=()=>showTrade(trades.find(t=>t.id===b.dataset.see)));
   $('#jt').querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.dataset.armed){delTrade(b.dataset.del)}else{b.dataset.armed=1;b.textContent='ลบ?';setTimeout(()=>{b.textContent='✕';delete b.dataset.armed},2500)}})}
 // one trade in full: both snapshots and every recorded field
-const FIELDS=[['entryTime','เข้า (เวลาในกราฟ)'],['exitTime','ออก (เวลาในกราฟ)'],['minutes','ถือ (นาที)'],['entryAt','กดเข้า (เวลาจริง)'],['exitAt','กดออก (เวลาจริง)'],['side','ฝั่ง'],['tag','Setup'],['entry','ราคาเข้า'],['stop','Stop แรก'],['target','เป้า'],['exit','ราคาออก'],['why','ออกเพราะ'],['R','R'],['mfeR','MFE (R)'],['maeR','MAE (R)'],['session','Session'],['mfi','MFI 7'],['stoK','Stoch %K'],['stoD','Stoch %D'],['vsAsiaVwap','เทียบ VWAP เอเชีย'],['vsNyVwap','เทียบ VWAP NY'],['vsYNyVwap','เทียบ NY เมื่อวาน'],['ema9vs26','EMA9 เทียบ 26'],['cloud','เมฆ 1H'],['tk','TK 1H'],['chikou','Chikou 1H'],['avwaps','AVWAP ที่ปัก'],['cost','ต้นทุน $/oz'],['note','โน้ต']];
+const FIELDS=[['entryTime','เข้า (เวลาในกราฟ)'],['exitTime','ออก (เวลาในกราฟ)'],['minutes','ถือ (นาที)'],['entryAt','กดเข้า (เวลาจริง)'],['exitAt','กดออก (เวลาจริง)'],['side','ฝั่ง'],['tag','Setup'],['entry','ราคาเข้า'],['stop','Stop แรก'],['target','เป้า'],['exit','ราคาออก'],['why','ออกเพราะ'],['R','R'],['mfeR','MFE (R)'],['maeR','MAE (R)'],['session','Session'],['mfi','MFI 7'],['stoK','Stoch %K'],['stoD','Stoch %D'],['vsAsiaVwap','เทียบ VWAP เอเชีย'],['vsNyVwap','เทียบ VWAP NY'],['vsYNyVwap','เทียบ NY เมื่อวาน'],['ema9vs26','EMA9 เทียบ 26'],['vsEma200','ราคาเทียบ EMA200 (5m)'],['cloud','เมฆ 1H'],['tk','TK 1H'],['chikou','Chikou 1H'],['avwaps','AVWAP ที่ปัก'],['cost','ต้นทุน $/oz'],['note','โน้ต']];
 function showTrade(t){if(!t)return;const o=$('#ov');o.hidden=false;
   $('#ovC').innerHTML=`<h2 style="margin:0 0 8px;font-size:18px">${esc(t.side)} · ${esc(t.tag)} · <span class="${t.R>=0?'g':'r'}">${sg(t.R)}R</span></h2>
     <div class="shots"><figure><figcaption>ตอนเข้า</figcaption><div class="ph" id="ovIn">${t.inShot?'กำลังโหลดภาพ…':'ไม่มีภาพ'}</div></figure><figure><figcaption>ตอนออก</figcaption><div class="ph" id="ovOut">${t.outShot?'กำลังโหลดภาพ…':'ไม่มีภาพ'}</div></figure></div>
     <div class="kv" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">${FIELDS.filter(([k])=>t[k]!=null&&t[k]!=='').map(([k,l])=>`<div><small>${l}</small><b style="font-size:13px">${esc(t[k])}</b></div>`).join('')}</div>`;
   for(const[s,id]of[[t.inShot,'#ovIn'],[t.outShot,'#ovOut']])if(s)shotURL(s).then(u=>{const el=$(id);if(!el)return;if(!u){el.textContent='โหลดภาพไม่ได้';return}const im=new Image();im.alt='ภาพกราฟ';im.src=u;el.textContent='';el.append(im)})}
-const COLS=['entryTime','exitTime','minutes','entryAt','exitAt','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsAsiaVwap','vsNyVwap','vsYNyVwap','ema9vs26','cloud','tk','chikou','avwaps','cost','note'];
+const COLS=['entryTime','exitTime','minutes','entryAt','exitAt','side','tag','entry','stop','target','exit','why','R','mfeR','maeR','bars','session','mfi','stoK','stoD','vsAsiaVwap','vsNyVwap','vsYNyVwap','ema9vs26','vsEma200','cloud','tk','chikou','avwaps','cost','note'];
 async function copyText(s,btn){try{await navigator.clipboard.writeText(s);btn.textContent='คัดลอกแล้ว'}catch(e){btn.textContent='คัดลอกไม่ได้'}setTimeout(()=>btn.textContent=btn.id==='cpCsv'?'คัดลอก CSV':'คัดลอก JSON',1500)}
 
 // ---------- wiring ----------
