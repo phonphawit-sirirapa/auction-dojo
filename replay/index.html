@@ -23,7 +23,7 @@ button.on{border-color:var(--gold);color:var(--gold)}button.buy{background:#123a
 select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-height:36px}
 .mono{font-family:"IBM Plex Mono",monospace;font-variant-numeric:tabular-nums}
 .top{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px max(12px,env(safe-area-inset-left));border-bottom:1px solid var(--line);background:#0f151d;position:sticky;top:0;z-index:5}
-.top h1{font-size:16px;margin:0 8px 0 0;font-weight:600}.top .clock{font-size:13px;color:var(--mute)}.top .sp{flex:1}
+.top h1{font-size:16px;margin:0 8px 0 0;font-weight:600}.top .clock{font-size:13px;color:var(--mute)}.top .clock b{font-size:17px;color:var(--gold);font-weight:600;margin-right:4px}.top .sp{flex:1}
 .wrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:0;height:calc(100vh - 54px)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);height:100%}
 .col{display:grid;grid-template-rows:3fr 1fr 1fr;gap:1px;min-height:0}.col.c15{grid-template-rows:2.2fr 1.6fr 1fr}.col.c15.big{grid-template-rows:1.4fr 2.8fr .8fr}.lab button{pointer-events:auto;min-height:0;padding:0 6px;margin-left:6px;font-size:12px}.col.h1{grid-template-rows:3fr 2fr}
@@ -167,8 +167,12 @@ function panel(id,lab){const cv=$(id),p=P[id]={cv,lab:lab&&$(lab),zoom:null,map:
   cv.addEventListener('dblclick',e=>{if(onAx(e)){p.ys=1;draw(p,p.spec)}});
   // crosshair: the vertical line and time follow the mouse on every panel of the same timeframe
   const grp=()=>(p.grp||[id]).map(g=>P[g]).filter(Boolean);
-  cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),hx=e.clientX-r.left,hy=e.clientY-r.top;cv.style.cursor=hx>r.width-56&&!(p.spec&&p.spec.fixed)?'ns-resize':'';for(const q of grp()){q.hx=hx;q.hy=q===p?hy:null;draw(q,q.spec)}});
-  cv.addEventListener('mouseleave',()=>{for(const q of grp()){q.hx=q.hy=null;draw(q,q.spec)}});return p}
+  cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),hx=e.clientX-r.left,hy=e.clientY-r.top;cv.style.cursor=hx>r.width-56&&!(p.spec&&p.spec.fixed)?'ns-resize':'';
+    const tm=p.map&&p.spec&&p.spec.times?p.spec.times[p.map.toI(hx)]:null;p.hx=hx;p.hy=hy;for(const q of Object.values(P))if(q!==p){q.hy=null;q.hx=grp().includes(q)?hx:xAt(q,tm)}hoverDraw()});
+  cv.addEventListener('mouseleave',()=>{for(const q of Object.values(P))q.hx=q.hy=null;hoverDraw()});return p}
+// x position on panel q of the bar that holds time tm (null when that bar is off screen)
+function xAt(q,tm){const t=q.spec&&q.spec.times;if(tm==null||!t||!t.length||!q.map||tm<t[0])return null;let lo=0,hi=t.length-1;while(lo<hi){const m=(lo+hi+1)>>1;t[m]<=tm?lo=m:hi=m-1}return q.map.X(lo)}
+let hvRaf=0;function hoverDraw(){if(hvRaf)return;hvRaf=requestAnimationFrame(()=>{hvRaf=0;for(const q of Object.values(P))draw(q,q.spec)})}
 const WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
 const thHover=ms=>{const d=new Date(ms+TH);return `${WD[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth()+1} · ${thT(ms)}`};
 function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRect(),W=r.width,Hh=r.height;if(!W||!Hh)return;const dpr=devicePixelRatio||1;
@@ -191,6 +195,7 @@ function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRec
   for(const h of s.hl||[]){const y=Math.round(Y(h.p))+.5;x.strokeStyle=h.col;x.setLineDash(h.dash||[6,4]);x.beginPath();x.moveTo(0,y);x.lineTo(W-ax,y);x.stroke();x.setLineDash([])}
   x.restore();
   for(const h of s.hl||[]){const y=Y(h.p);if(y<top||y>top+ph)continue;x.fillStyle=h.col;x.fillRect(W-ax,y-8,ax,16);x.fillStyle='#0d1117';x.fillText(h.label||(s.fmt?s.fmt(h.p):h.p.toFixed(2)),W-ax+3,y)}
+  if(p.hx==null&&s.now!=null){const xx=X(s.n-1),lab='▶ '+thHover(s.now),tw=x.measureText(lab).width+12,bx=Math.max(0,Math.min(W-ax-tw,xx-tw/2));x.fillStyle='#e6ae4f';x.fillRect(bx,Hh-bot,tw,bot);x.fillStyle='#0d1117';x.fillText(lab,bx+6,Hh-bot/2)}
   x.strokeStyle='rgba(227,232,239,.35)';x.setLineDash([2,3]);
   if(p.hx!=null&&p.hx<W-ax){const i=p.map.toI(p.hx),xx=Math.round(X(i))+.5;x.beginPath();x.moveTo(xx,top);x.lineTo(xx,top+ph);x.stroke();
     const tm=s.times&&s.times[i];if(tm!=null){x.setLineDash([]);const lab=thHover(tm),tw=x.measureText(lab).width+12,bx=Math.max(0,Math.min(W-ax-tw,xx-tw/2));x.fillStyle='#e3e8ef';x.fillRect(bx,Hh-bot,tw,bot);x.fillStyle='#0d1117';x.fillText(lab,bx+6,Hh-bot/2)}}
@@ -215,14 +220,14 @@ function render(){if(!N)return;
   // 5m
   {const p=P['#c5'];p.def=110;const n=Math.min(p.zoom||p.def,cur+1),a=cur-n+1,ix=k=>a+k,bars=[],t=[];for(let k=0;k<n;k++){const i=ix(k);bars.push({o:O[i],h:H[i],l:L[i],c:C[i]});t.push(T[i])}
     const ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
-    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},{v:ser(E200),col:E2C,w:1.8},...vpLines(n,ix),...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,fmt:v=>v.toFixed(1)});
+    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},{v:ser(E200),col:E2C,w:1.8},...vpLines(n,ix),...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
     p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span> · <span style="color:${E2C}">EMA200 ${f2(E200[cur])}</span>${vpLab(cur)}`;
     const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[],times:t});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
     const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[],times:t});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
   // 15m
   {const p=P['#c15'];p.def=90;const k1=M15[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,bars=[],t=[],ends=[];for(let k=0;k<n;k++){const b=agg(B15,a+k,cur);bars.push(b);t.push(T[b.i0]);ends.push(b.e)}
     const e15=m=>Array.from({length:n},(_,k)=>hEma(X15,m,a+k,C[ends[k]]));const q9=e15(9),q26=e15(26),q200=e15(200);
-    draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q200,col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,fmt:v=>v.toFixed(1)});
+    draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q200,col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
     p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b> · <span style="color:#26d07c">EMA9 ┄ ${f2(q9[n-1])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(q26[n-1])}</span> · <span style="color:${E2C}">EMA200 ${f2(q200[n-1])}</span>`;
     // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
@@ -237,12 +242,12 @@ function render(){if(!N)return;
     for(let k=0;k<n+26;k++){const j=off+k-26;if(j<0||j>=hb.length){sa.push(null);sb.push(null);continue}const t9=mid(j,9),k26=mid(j,26),b52=mid(j,52);sa.push(t9!=null&&k26!=null?(t9+k26)/2:null);sb.push(b52)}
     for(let k=0;k<n;k++){const j=off+k+26;ch.push(j<hb.length?hb[j].c:null)}
     const bars=hb.slice(off),t=bars.map(b=>T[b.i0]),ends=bars.map(b=>b.e);
-    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},{v:bars.map((b,k)=>hEma(X60,200,a+k,C[b.e])),col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,fmt:v=>v.toFixed(0)});
+    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},{v:bars.map((b,k)=>hEma(X60,200,a+k,C[b.e])),col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,now:T[cur],fmt:v=>v.toFixed(0)});
     p.ix=k=>B60[a+k].i0;const last=n-1,cl=sa[last],cb2=sb[last],c=C[cur],in1=cl!=null&&cb2!=null&&c<=Math.max(cl,cb2)&&c>=Math.min(cl,cb2);
     ctx.cloud=cl==null?'—':c>Math.max(cl,cb2)?'เหนือเมฆ':c<Math.min(cl,cb2)?'ใต้เมฆ':'ในเมฆ';ctx.tk=tk[last]!=null&&kj[last]!=null?(tk[last]>kj[last]?'Tenkan>Kijun':'Tenkan<Kijun'):'—';
     {const j=hb.length-1,ref=hb.slice(Math.max(0,j-28),Math.max(0,j-23));if(ref.length){const lo=Math.min(...ref.map(b=>b.l)),hi=Math.max(...ref.map(b=>b.h));ctx.chikou=c>=lo&&c<=hi?'มุดแท่งเทียน':'ลอยพ้น'}}
     $('#lab60').innerHTML=`1H · Ichimoku · <b>${ctx.cloud}</b> · ${ctx.tk} · Chikou ${ctx.chikou||'—'} · <span style="color:${E2C}">EMA200 ${f2(hEma(X60,200,k1,C[cur]))}</span>`}
-  const seg=['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]];$('#clock').textContent=`${thFull(T[cur])} (เวลาไทย) · ช่วง${seg}`;
+  const seg=['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]];$('#clock').innerHTML=`<b>▶ ${thHover(T[cur])} น.</b>เวลาไทย · ช่วง${seg} · ${new Date(T[cur]+TH).getUTCFullYear()}`;
   renderPos();ls.set('st',{cur,avs,cost:+$('#cost').value})}
 const ctx={};
 
