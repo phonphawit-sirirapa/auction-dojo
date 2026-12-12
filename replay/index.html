@@ -104,7 +104,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
       <div class="row"><button id="cpCsv">คัดลอก CSV</button><button id="cpJson">คัดลอก JSON</button><button id="bReset" style="margin-left:auto">รีเซ็ตสถิติ</button></div>
       <p class="hint" id="store">—</p>
     </section>
-    <p class="hint">คีย์ลัด: → ไปข้างหน้า 1 แท่ง · Space เล่น/หยุด · L / S เปิด Long / Short · Esc ยกเลิกโหมดคลิก · ล้อเมาส์บนกราฟ = ซูม · เวลาที่แสดงเป็นเวลาไทย · ข้อมูล Binance XAUUSDT perpetual</p>
+    <p class="hint">คีย์ลัด: → ไปข้างหน้า 1 แท่ง · Space เล่น/หยุด · L / S เปิด Long / Short · Esc ยกเลิกโหมดคลิก · ล้อเมาส์บนกราฟ = ซูม · ลากขึ้นลงที่แกนราคา = ยืด/หดราคา (ดับเบิลคลิกแกน = กลับอัตโนมัติ) · เวลาที่แสดงเป็นเวลาไทย · ข้อมูล Binance XAUUSDT perpetual</p>
   </aside>
 </div>
 <script>
@@ -160,10 +160,14 @@ const vwapAt=(a,j)=>(SPV[j+1]-SPV[a])/(SV[j+1]-SV[a]);
 const P={};
 function panel(id,lab){const cv=$(id),p=P[id]={cv,lab:lab&&$(lab),zoom:null,map:null};new ResizeObserver(()=>render()).observe(cv);
   cv.addEventListener('wheel',e=>{e.preventDefault();p.zoom=Math.max(30,Math.min(400,Math.round((p.zoom||p.def)*(e.deltaY>0?1.15:.87))));render()},{passive:false});
-  cv.addEventListener('click',e=>clickPanel(p,e));
+  cv.addEventListener('click',e=>{if(p.dragged){p.dragged=false;return}clickPanel(p,e)});
+  // drag up/down on the price axis to stretch or squeeze the price scale; double-click the axis to go back to auto
+  const onAx=e=>{const r=cv.getBoundingClientRect();return e.clientX-r.left>r.width-56};
+  cv.addEventListener('mousedown',e=>{if(!onAx(e)||p.spec&&p.spec.fixed)return;e.preventDefault();const y0=e.clientY,s0=p.ys||1;const mv=ev=>{p.ys=Math.max(.05,Math.min(20,s0*Math.exp((ev.clientY-y0)/120)));p.dragged=true;draw(p,p.spec)},up=()=>{removeEventListener('mousemove',mv);removeEventListener('mouseup',up)};addEventListener('mousemove',mv);addEventListener('mouseup',up)});
+  cv.addEventListener('dblclick',e=>{if(onAx(e)){p.ys=1;draw(p,p.spec)}});
   // crosshair: the vertical line and time follow the mouse on every panel of the same timeframe
   const grp=()=>(p.grp||[id]).map(g=>P[g]).filter(Boolean);
-  cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),hx=e.clientX-r.left,hy=e.clientY-r.top;for(const q of grp()){q.hx=hx;q.hy=q===p?hy:null;draw(q,q.spec)}});
+  cv.addEventListener('mousemove',e=>{const r=cv.getBoundingClientRect(),hx=e.clientX-r.left,hy=e.clientY-r.top;cv.style.cursor=hx>r.width-56&&!(p.spec&&p.spec.fixed)?'ns-resize':'';for(const q of grp()){q.hx=hx;q.hy=q===p?hy:null;draw(q,q.spec)}});
   cv.addEventListener('mouseleave',()=>{for(const q of grp()){q.hx=q.hy=null;draw(q,q.spec)}});return p}
 const WD=['อา','จ','อ','พ','พฤ','ศ','ส'];
 const thHover=ms=>{const d=new Date(ms+TH);return `${WD[d.getUTCDay()]} ${d.getUTCDate()}/${d.getUTCMonth()+1} · ${thT(ms)}`};
@@ -172,7 +176,8 @@ function draw(p,s){p.spec=s;if(!s)return;const cv=p.cv,r=cv.getBoundingClientRec
   const x=cv.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.fillStyle='#131a24';x.fillRect(0,0,W,Hh);
   const ax=56,top=20,bot=16,ph=Hh-top-bot,n=s.n+(s.pad||0),slot=(W-ax-6)/n,X=i=>4+(i+.5)*slot;
   let lo=Infinity,hi=-Infinity;const add=v=>{if(v!=null&&isFinite(v)){lo=Math.min(lo,v);hi=Math.max(hi,v)}};
-  if(s.fixed){lo=s.fixed[0];hi=s.fixed[1]}else{for(const b of s.bars||[]){add(b.h);add(b.l)}for(const l of s.lines||[])if(!l.free)for(const v of l.v)add(v);for(const c of s.cloud||[]){c.a.forEach(add);c.b.forEach(add)}for(const h of s.hl||[])if(h.keep)add(h.p);if(hi-lo<1e-9){hi+=1;lo-=1}const pd=(hi-lo)*.06;lo-=pd;hi+=pd}
+  if(s.fixed){lo=s.fixed[0];hi=s.fixed[1]}else{if(s.bars&&s.bars.length){for(const b of s.bars){if(b){add(b.h);add(b.l)}}}else{for(const l of s.lines||[])if(!l.free)for(const v of l.v)add(v)}for(const h of s.hl||[])if(h.keep)add(h.p);if(hi-lo<1e-9){hi+=1;lo-=1}const pd=(hi-lo)*.06;lo-=pd;hi+=pd;
+    if(p.ys&&p.ys!==1){const m=(lo+hi)/2,hr=(hi-lo)/2*p.ys;lo=m-hr;hi=m+hr}}
   const Y=v=>top+(hi-v)/(hi-lo)*ph;p.map={X,slot,lo,hi,top,ph,n:s.n,toP:y=>hi-(y-top)/ph*(hi-lo),toI:xx=>Math.floor((xx-4)/slot)};
   x.font='11px "IBM Plex Mono",monospace';x.textBaseline='middle';
   const rg=hi-lo;let st=1;for(const v of[.01,.02,.05,.1,.2,.5,1,2,5,10,20,25,50,100,200,500,1000,2000,5000,1e4,2e4,5e4,1e5,2e5,5e5,1e6,2e6,5e6])if(rg/v<=6){st=v;break}
