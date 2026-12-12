@@ -233,8 +233,8 @@ function render(){if(!N)return;
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
     const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
     // OBV on 15m closes
-    let ob=0;const obv=[];for(let k=Math.max(1,a-400);k<=k1;k++){const c=agg(B15,k,cur).c,pc=C[B15[k-1].i1];ob+=c>pc?agg(B15,k,cur).v:c<pc?-agg(B15,k,cur).v:0;if(k>=a)obv.push(ob)}
-    draw(P['#cObv'],{n,pad:3,lines:[{v:obv,col:'#5aa2f0',w:1.5}],xl:[],times:t,fmt:fk});$('#labObv').innerHTML=`OBV 15m · <b>${fk(obv.at(-1)||0)}</b>`}
+    let ob=0,oe=null;const obv=[],obe=[];for(let k=Math.max(1,a-400);k<=k1;k++){const c=agg(B15,k,cur).c,pc=C[B15[k-1].i1];ob+=c>pc?agg(B15,k,cur).v:c<pc?-agg(B15,k,cur).v:0;oe=oe==null?ob:oe+2/27*(ob-oe);if(k>=a){obv.push(ob);obe.push(oe)}}
+    draw(P['#cObv'],{n,pad:3,lines:[{v:obv,col:'#5aa2f0',w:1.5},{v:obe,col:'#ef5350',w:1.4,dash:[6,4]}],xl:[],times:t,fmt:fk});$('#labObv').innerHTML=`OBV 15m · <b>${fk(obv.at(-1)||0)}</b> · <span style="color:#ef5350">EMA26 ┄ ${fk(obe.at(-1)||0)}</span>`}
   // 1H + Ichimoku
   {const p=P['#c60'];p.def=110;const k1=M60[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,lb=Math.max(0,a-80),hb=[];for(let k=lb;k<=k1;k++)hb.push(agg(B60,k,cur));
     const off=a-lb,mid=(j,m)=>{if(j-m+1<0)return null;let h=-1e9,l=1e9;for(let q=j-m+1;q<=j;q++){h=Math.max(h,hb[q].h);l=Math.min(l,hb[q].l)}return(h+l)/2};
