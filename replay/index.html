@@ -78,7 +78,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
     </div>
     <div class="col c15" data-col="1">
       <div class="pn"><div class="lab" id="lab15">15m</div><canvas id="c15"></canvas></div>
-      <div class="pn"><div class="lab"><span id="labCvd">CVD (รีเซ็ตทุก session)</span><button id="cvdBig" title="ขยาย/ย่อช่อง CVD" aria-label="ขยายช่อง CVD">⤢</button></div><canvas id="cCvd"></canvas></div>
+      <div class="pn"><div class="lab"><span id="labCvd">CVD (แบบ TradingView)</span><button id="cvdBig" title="ขยาย/ย่อช่อง CVD" aria-label="ขยายช่อง CVD">⤢</button></div><canvas id="cCvd"></canvas></div>
       <div class="pn"><div class="lab" id="labObv">OBV 15m</div><canvas id="cObv"></canvas></div>
     </div>
     <div class="col h1" data-col="2">
@@ -111,7 +111,7 @@ select,input{background:#0f151d;border:1px solid var(--line);border-radius:6px;p
 {
 const $=s=>document.querySelector(s),K='rl.xau.',TH=7*36e5;
 const ls={get:k=>{try{return JSON.parse(localStorage.getItem(K+k))}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(K+k,JSON.stringify(v))}catch(e){}}};
-let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,NYS,YNYS,E9,E26,E200,X15,X60,PV,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
+let N=0,T,O,H,L,C,V,DL,TP,SPV,SV,ET,SS,SEG,NYS,YNYS,E9,E26,E200,X15,X60,PV,CR,MFI,SK,SD,CVD,B15,B60,M15,M60,cur=0,playing=null,mode=null,pos=null,trades=[],db=null,avs=[];
 const AVC=['#7ee0c3','#ffb86b','#b6a4ff','#f2e38c','#ff8fb1','#8fd3ff'];
 // New York offset (DST: 2nd Sunday of March 07:00 UTC to 1st Sunday of November 06:00 UTC)
 const dstCache={};function isDST(ms){const y=new Date(ms).getUTCFullYear();let c=dstCache[y];if(!c){const sun=(m,n)=>{const d=new Date(Date.UTC(y,m,1));const f=(7-d.getUTCDay())%7;return Date.UTC(y,m,1+f+7*(n-1))};c=dstCache[y]=[sun(2,2)+7*36e5,sun(10,1)+6*36e5]}return ms>=c[0]&&ms<c[1]}
@@ -126,7 +126,7 @@ async function load(){const r=await fetch('xau5m.json');const tot=+r.headers.get
   for(;;){const{done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;$('#loadN').textContent=(got/1e6).toFixed(1)+(tot?' / '+(tot/1e6).toFixed(1):'')+' MB'}
   const buf=new Uint8Array(got);let o=0;for(const p of parts){buf.set(p,o);o+=p.length}const d=JSON.parse(new TextDecoder().decode(buf));decode(d)}
 function decode(d){N=d.n;T=new Float64Array(N);O=new Float64Array(N);H=new Float64Array(N);L=new Float64Array(N);C=new Float64Array(N);V=new Float64Array(N);DL=new Float64Array(N);
-  let c=d.c0;for(let i=0;i<N;i++){c+=d.dc[i];T[i]=d.t0+i*d.step;C[i]=c/100;O[i]=(c+d.o[i])/100;H[i]=(c+d.h[i])/100;L[i]=(c-d.l[i])/100;V[i]=d.v[i]/10;DL[i]=(2*d.tb[i]-d.v[i])/10}
+  let c=d.c0;for(let i=0;i<N;i++){c+=d.dc[i];T[i]=d.t0+i*d.step;C[i]=c/100;O[i]=(c+d.o[i])/100;H[i]=(c+d.h[i])/100;L[i]=(c-d.l[i])/100;V[i]=d.v[i]/10;DL[i]=d.tvd?d.tvd[i]/10:(2*d.tb[i]-d.v[i])/10}
   // prefix sums for any VWAP, session start / segment per bar
   TP=new Float64Array(N);SPV=new Float64Array(N+1);SV=new Float64Array(N+1);ET=new Int16Array(N);SS=new Int32Array(N);SEG=new Int8Array(N);
   let s0=0;for(let i=0;i<N;i++){TP[i]=(H[i]+L[i]+C[i])/3;SPV[i+1]=SPV[i]+TP[i]*V[i];SV[i+1]=SV[i]+V[i];const m=ET[i]=etM(T[i]);if(m===1080)s0=i;SS[i]=s0;SEG[i]=m>=1080||m<180?0:m<500?1:2}
@@ -136,7 +136,8 @@ function decode(d){N=d.n;T=new Float64Array(N);O=new Float64Array(N);H=new Float
   const ema=n=>{const a=new Float64Array(N),k=2/(n+1);a[0]=C[0];for(let i=1;i<N;i++)a[i]=a[i-1]+k*(C[i]-a[i-1]);return a};E9=ema(9);E26=ema(26);E200=ema(200);
   MFI=new Float64Array(N).fill(NaN);{let p=0,q=0;const pm=[],nm=[];for(let i=0;i<N;i++){const mf=TP[i]*V[i],u=i&&TP[i]>TP[i-1]?mf:0,dn=i&&TP[i]<TP[i-1]?mf:0;pm.push(u);nm.push(dn);p+=u;q+=dn;if(pm.length>7){p-=pm.shift();q-=nm.shift()}if(i>=7)MFI[i]=q<=0?100:100-100/(1+p/q)}}
   SK=new Float64Array(N).fill(NaN);SD=new Float64Array(N).fill(NaN);{const raw=new Float64Array(N);for(let i=8;i<N;i++){let a=-1e9,b=1e9;for(let j=i-8;j<=i;j++){a=Math.max(a,H[j]);b=Math.min(b,L[j])}raw[i]=a>b?100*(C[i]-b)/(a-b):50;if(i>=10)SK[i]=(raw[i]+raw[i-1]+raw[i-2])/3;if(i>=12)SD[i]=(SK[i]+SK[i-1]+SK[i-2])/3}}
-  CVD=new Float64Array(N);for(let i=0;i<N;i++)CVD[i]=(SS[i]===i||!i?0:CVD[i-1])+DL[i];
+  // CVD like TradingView: 1m candle-colour delta, anchored to the UTC day (resets 07:00 Thai time)
+  CVD=new Float64Array(N);CR=new Int32Array(N);for(let i=0;i<N;i++){CR[i]=i&&Math.floor(T[i]/864e5)===Math.floor(T[i-1]/864e5)?CR[i-1]:i;CVD[i]=(CR[i]===i?0:CVD[i-1])+DL[i]}
   // previous session volume profile (0.5 $ bins, each bar spread evenly over its range, value area 70%) keyed by the session that uses it
   const vprof=(a,b)=>{let lo=1e9,hi=-1e9;for(let i=a;i<=b;i++){lo=Math.min(lo,L[i]);hi=Math.max(hi,H[i])}const bin=.5,nb=Math.floor((hi-lo)/bin)+1,vol=new Float64Array(nb);let tot=0;
     for(let i=a;i<=b;i++){const x=Math.floor((L[i]-lo)/bin),y=Math.floor((H[i]-lo)/bin),q=V[i]/(y-x+1);for(let k=x;k<=y;k++)vol[k]+=q;tot+=V[i]}
@@ -231,9 +232,9 @@ function render(){if(!N)return;
     const e15=m=>Array.from({length:n},(_,k)=>hEma(X15,m,a+k,C[ends[k]]));const q9=e15(9),q26=e15(26),q55=e15(55),q200=e15(200);
     draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q55,col:'#26c6da',w:1.6,dash:[6,4]},{v:q200,col:E2C,w:1.6,dash:[6,4]},...vpLines(n,k=>ends[k]),...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
     p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b> · <span style="color:#26d07c">EMA9 ┄ ${f2(q9[n-1])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(q26[n-1])}</span> · <span style="color:#26c6da">EMA55 ┄ ${f2(q55[n-1])}</span> · <span style="color:${E2C}">EMA200 ┄ ${f2(q200[n-1])}</span>`;
-    // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
-    const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
-    const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
+    // CVD candles: path of the day-anchored cumulative delta inside each 15m bar
+    const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===CR[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
+    const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (แบบ TradingView · เริ่มนับใหม่ 07:00) · <b>${fk(CVD[cur])}</b>`;
     // OBV on 15m closes
     let ob=0,oe=null;const obv=[],obe=[];for(let k=Math.max(1,a-400);k<=k1;k++){const c=agg(B15,k,cur).c,pc=C[B15[k-1].i1];ob+=c>pc?agg(B15,k,cur).v:c<pc?-agg(B15,k,cur).v:0;oe=oe==null?ob:oe+2/27*(ob-oe);if(k>=a){obv.push(ob);obe.push(oe)}}
     draw(P['#cObv'],{n,pad:3,lines:[{v:obv,col:'#5aa2f0',w:1.5},{v:obe,col:'#ef5350',w:1.4,dash:[6,4]}],xl:[],times:t,fmt:fk});$('#labObv').innerHTML=`OBV 15m · <b>${fk(obv.at(-1)||0)}</b> · <span style="color:#ef5350">EMA26 ┄ ${fk(obe.at(-1)||0)}</span>`}
