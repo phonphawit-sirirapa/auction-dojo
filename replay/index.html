@@ -147,7 +147,7 @@ function decode(d){N=d.n;T=new Float64Array(N);O=new Float64Array(N);H=new Float
   [B15,M15]=bucket(9e5);[B60,M60]=bucket(36e5);
   // EMAs on higher-timeframe closes (closed bars); the forming bar is finished off with the live close in hEma
   const bEma=(B,n)=>{const a=new Float64Array(B.length),k=2/(n+1);a[0]=C[B[0].i1];for(let j=1;j<B.length;j++)a[j]=a[j-1]+k*(C[B[j].i1]-a[j-1]);return a};
-  X15={9:bEma(B15,9),26:bEma(B15,26),200:bEma(B15,200)};X60={200:bEma(B60,200)};
+  X15={9:bEma(B15,9),26:bEma(B15,26),55:bEma(B15,55),200:bEma(B15,200)};X60={200:bEma(B60,200)};
   const st=ls.get('st')||{};cur=Math.min(N-1,Math.max(300,st.cur||Math.floor(N*.5)));avs=(st.avs||[]).filter(a=>a.i<=cur);
   if(st.cost!=null)$('#cost').value=st.cost;$('#date').min=new Date(T[300]+TH).toISOString().slice(0,10);$('#date').max=new Date(T[N-1]+TH).toISOString().slice(0,10)}
 // bar of a higher timeframe as it stands at 5m index j (the last one may still be forming)
@@ -220,15 +220,15 @@ function render(){if(!N)return;
   // 5m
   {const p=P['#c5'];p.def=110;const n=Math.min(p.zoom||p.def,cur+1),a=cur-n+1,ix=k=>a+k,bars=[],t=[];for(let k=0;k<n;k++){const i=ix(k);bars.push({o:O[i],h:H[i],l:L[i],c:C[i]});t.push(T[i])}
     const ser=(arr)=>Array.from({length:n},(_,k)=>arr[ix(k)]);
-    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},{v:ser(E200),col:E2C,w:1.8},...vpLines(n,ix),...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
-    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span> · <span style="color:${E2C}">EMA200 ${f2(E200[cur])}</span>${vpLab(cur)}`;
+    draw(p,{n,pad:4,bars,lines:[{v:ser(E26),col:'#ef5350',w:1.5,dash:[6,4]},{v:ser(E9),col:'#26d07c',w:1.5,dash:[6,4]},{v:ser(E200),col:E2C,w:1.6,dash:[6,4]},...vpLines(n,ix),...vwLines(n,ix),...avLines(null,n,ix)],hl:[{p:C[cur],col:C[cur]>=O[cur]?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,3e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
+    p.ix=ix;$('#lab5').innerHTML=`5m · <b>${f2(C[cur])}</b> · ${vwLab(cur)} · <span style="color:#26d07c">EMA9 ┄ ${f2(E9[cur])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(E26[cur])}</span> · <span style="color:${E2C}">EMA200 ┄ ${f2(E200[cur])}</span>${vpLab(cur)}`;
     const pm=P['#cMfi'];pm.zoom=n;draw(pm,{n,pad:4,fixed:[0,100],guides:[80,20,50],lines:[{v:ser(MFI),col:'#c99af0',w:1.4}],xl:[],times:t});$('#labMfi').innerHTML=`MFI 7 · <b>${f1(MFI[cur])}</b>`;
     const ps=P['#cSto'];draw(ps,{n,pad:4,fixed:[0,100],guides:[80,20],lines:[{v:ser(SK),col:'#5aa2f0',w:1.4},{v:ser(SD),col:'#ffb86b',w:1.2}],xl:[],times:t});$('#labSto').innerHTML=`Stoch 9 3 3 · <b style="color:#5aa2f0">${f1(SK[cur])}</b> <b style="color:#ffb86b">${f1(SD[cur])}</b>`}
   // 15m
   {const p=P['#c15'];p.def=90;const k1=M15[cur],n=Math.min(p.zoom||p.def,k1+1),a=k1-n+1,bars=[],t=[],ends=[];for(let k=0;k<n;k++){const b=agg(B15,a+k,cur);bars.push(b);t.push(T[b.i0]);ends.push(b.e)}
-    const e15=m=>Array.from({length:n},(_,k)=>hEma(X15,m,a+k,C[ends[k]]));const q9=e15(9),q26=e15(26),q200=e15(200);
-    draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q200,col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
-    p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b> · <span style="color:#26d07c">EMA9 ┄ ${f2(q9[n-1])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(q26[n-1])}</span> · <span style="color:${E2C}">EMA200 ${f2(q200[n-1])}</span>`;
+    const e15=m=>Array.from({length:n},(_,k)=>hEma(X15,m,a+k,C[ends[k]]));const q9=e15(9),q26=e15(26),q55=e15(55),q200=e15(200);
+    draw(p,{n,pad:3,bars,lines:[{v:q26,col:'#ef5350',w:1.5,dash:[6,4]},{v:q9,col:'#26d07c',w:1.5,dash:[6,4]},{v:q55,col:'#26c6da',w:1.6,dash:[6,4]},{v:q200,col:E2C,w:1.6,dash:[6,4]},...vpLines(n,k=>ends[k]),...vwLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:C[cur]>=bars[n-1].o?'#26a69a':'#ef5350',label:f2(C[cur])},...posHL()],xl:xlab(t,9e5),times:t,now:T[cur],fmt:v=>v.toFixed(1)});
+    p.ix=k=>B15[a+k].i0;p.ends=ends;$('#lab15').innerHTML=`15m · <b>${f2(C[cur])}</b> · <span style="color:#26d07c">EMA9 ┄ ${f2(q9[n-1])}</span> · <span style="color:#ef5350">EMA26 ┄ ${f2(q26[n-1])}</span> · <span style="color:#26c6da">EMA55 ┄ ${f2(q55[n-1])}</span> · <span style="color:${E2C}">EMA200 ┄ ${f2(q200[n-1])}</span>`;
     // CVD candles: path of the session-anchored cumulative delta inside each 15m bar
     const cb=ends.map((e,k)=>{const b=B15[a+k];let h=-1e18,l=1e18;const s0=b.i0===SS[b.i0]?0:CVD[b.i0-1];for(let i=b.i0;i<=e;i++){h=Math.max(h,CVD[i]);l=Math.min(l,CVD[i])}return{o:s0,h:Math.max(h,s0),l:Math.min(l,s0),c:CVD[e]}});
     const fk=v=>Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':v.toFixed(0);draw(P['#cCvd'],{n,pad:3,bars:cb,guides:[0],xl:[],times:t,fmt:fk});$('#labCvd').innerHTML=`CVD 15m (รีเซ็ตทุก session) · <b>${fk(CVD[cur])}</b>`;
@@ -242,11 +242,11 @@ function render(){if(!N)return;
     for(let k=0;k<n+26;k++){const j=off+k-26;if(j<0||j>=hb.length){sa.push(null);sb.push(null);continue}const t9=mid(j,9),k26=mid(j,26),b52=mid(j,52);sa.push(t9!=null&&k26!=null?(t9+k26)/2:null);sb.push(b52)}
     for(let k=0;k<n;k++){const j=off+k+26;ch.push(j<hb.length?hb[j].c:null)}
     const bars=hb.slice(off),t=bars.map(b=>T[b.i0]),ends=bars.map(b=>b.e);
-    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},{v:bars.map((b,k)=>hEma(X60,200,a+k,C[b.e])),col:E2C,w:1.8},...vpLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,now:T[cur],fmt:v=>v.toFixed(0)});
+    draw(p,{n,pad:27,bars,cloud:[{a:sa,b:sb}],lines:[{v:sa,col:'rgba(38,166,154,.7)',w:1},{v:sb,col:'rgba(239,83,80,.7)',w:1},{v:tk,col:'#5aa2f0',w:1.3},{v:kj,col:'#ff8f6b',w:1.6},{v:ch,col:'#c99af0',w:1.2,dash:[4,2]},{v:bars.map((b,k)=>hEma(X60,200,a+k,C[b.e])),col:E2C,w:1.6,dash:[6,4]},...vpLines(n,k=>ends[k]),...avLines(null,n,k=>ends[k])],hl:[{p:C[cur],col:'#e3e8ef',label:f2(C[cur])},...posHL()],xl:xlab(t,36e5),times:t,now:T[cur],fmt:v=>v.toFixed(0)});
     p.ix=k=>B60[a+k].i0;const last=n-1,cl=sa[last],cb2=sb[last],c=C[cur],in1=cl!=null&&cb2!=null&&c<=Math.max(cl,cb2)&&c>=Math.min(cl,cb2);
     ctx.cloud=cl==null?'—':c>Math.max(cl,cb2)?'เหนือเมฆ':c<Math.min(cl,cb2)?'ใต้เมฆ':'ในเมฆ';ctx.tk=tk[last]!=null&&kj[last]!=null?(tk[last]>kj[last]?'Tenkan>Kijun':'Tenkan<Kijun'):'—';
     {const j=hb.length-1,ref=hb.slice(Math.max(0,j-28),Math.max(0,j-23));if(ref.length){const lo=Math.min(...ref.map(b=>b.l)),hi=Math.max(...ref.map(b=>b.h));ctx.chikou=c>=lo&&c<=hi?'มุดแท่งเทียน':'ลอยพ้น'}}
-    $('#lab60').innerHTML=`1H · Ichimoku · <b>${ctx.cloud}</b> · ${ctx.tk} · Chikou ${ctx.chikou||'—'} · <span style="color:${E2C}">EMA200 ${f2(hEma(X60,200,k1,C[cur]))}</span>`}
+    $('#lab60').innerHTML=`1H · Ichimoku · <b>${ctx.cloud}</b> · ${ctx.tk} · Chikou ${ctx.chikou||'—'} · <span style="color:${E2C}">EMA200 ┄ ${f2(hEma(X60,200,k1,C[cur]))}</span>`}
   const seg=['เอเชีย','ลอนดอน','นิวยอร์ก'][SEG[cur]];$('#clock').innerHTML=`<b>▶ ${thHover(T[cur])} น.</b>เวลาไทย · ช่วง${seg} · ${new Date(T[cur]+TH).getUTCFullYear()}`;
   renderPos();ls.set('st',{cur,avs,cost:+$('#cost').value})}
 const ctx={};
